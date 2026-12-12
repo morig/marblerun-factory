@@ -156,12 +156,15 @@ describe('the race screen and the phone\'s orientation', () => {
     expect(steps.mock.calls.length).toBeGreaterThan(0);
   });
 
-  it('[REQ-ENV-02] unmounting stops listening to the orientation and asks for no more frames', async () => {
-    const { orientation } = await mountRace();
+  it('[REQ-ENV-02] unmounting stops listening to the orientation, asks for no more frames, and empties the canvas', async () => {
+    const { orientation, canvas } = await mountRace();
     expect(orientation.listening).toBe(1);
+    expect(canvas.width).toBeGreaterThan(0); // it was drawn into
     screen!.unmount();
     screen = null;
     expect(orientation.listening).toBe(0);
     expect(frames.size).toBe(0);
+    expect(canvas.width).toBe(0); // the pixel buffer is let go before the canvas is dropped
+    expect(canvas.height).toBe(0);
   });
 });

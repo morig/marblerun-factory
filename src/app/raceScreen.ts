@@ -380,6 +380,11 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
       sim = null;
       el?.remove();
       el = null;
+      // 外した canvas のバッファ（iOS は大きな canvas のメモリをすぐには返さない）を空にしてから手放す
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       canvas = null;
       endButton = null;
       dots = null;

@@ -29,5 +29,6 @@ export function recordingContext(): { ctx: CanvasRenderingContext2D; calls: Canv
 export function useRecordingCanvas(): { calls: CanvasCall[] } {
   const { ctx, calls } = recordingContext();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,'); // jsdom has no encoder
   return { calls };
 }

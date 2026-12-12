@@ -164,6 +164,7 @@ function buildTray(tray: HTMLElement, locked: () => boolean): void {
  */
 export function createEditorScreen(ctx: AppContext, router: Router, courseId: string): Screen {
   let el: HTMLElement | null = null;
+  let canvas: HTMLCanvasElement | null = null;
   let controller: EditorController | null = null;
   let unsubscribe: (() => void) | null = null;
   let leaving = false;
@@ -230,7 +231,7 @@ export function createEditorScreen(ctx: AppContext, router: Router, courseId: st
 
       const stage = document.createElement('div');
       stage.className = 'editor-stage';
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.className = 'editor-canvas';
       stage.append(canvas);
 
@@ -249,6 +250,12 @@ export function createEditorScreen(ctx: AppContext, router: Router, courseId: st
       unsubscribe = null;
       el?.remove();
       el = null;
+      // 外した canvas のバッファ（iOS は大きな canvas のメモリをすぐには返さない）を空にしてから手放す
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      canvas = null;
     },
   };
 }
