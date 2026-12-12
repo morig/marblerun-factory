@@ -1,7 +1,9 @@
 import 'fake-indexeddb/auto';
 import { createStore, get, set } from 'idb-keyval';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCourse } from '../../src/model/course';
+import { PART_MAX_SIZE } from '../../src/config';
+import { CourseParseError, createCourse, createPart } from '../../src/model/course';
+import type { Course } from '../../src/model/types';
 import { IdbCourseRepository, requestPersistentStorage, type CourseRepository } from '../../src/storage/repository';
 
 let counter = 0;
@@ -84,6 +86,38 @@ describe('IdbCourseRepository', () => {
     await r.put(createCourse(2, { id: 'b', now: 9 }));
     await r.put(createCourse(4, { id: 'd', now: 1 }));
     expect((await r.list()).map((i) => i.id)).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  it('[REQ-TEC-08] put refuses a course that could not be read back, and keeps the last valid version and its thumbnail', async () => {
+    const name = dbName();
+    const r = new IdbCourseRepository(name);
+    const good = createCourse(1, { id: 'a', now: 1 });
+    await r.put(good, 'data:good');
+    const [start] = good.parts;
+    const rect = createPart({ kind: 'shape', shape: 'rect', mobility: 'fixed' }, { x: 1, y: 1 }, 'r');
+    const invalid: Course[] = [
+      { ...good, parts: [...good.parts, { ...rect, w: PART_MAX_SIZE + 1 }] },
+      { ...good, parts: [...good.parts, { ...start, id: 'second-start' }] },
+      { ...good, parts: [...good.parts, { ...rect, id: start.id }] },
+      { ...good, width: Number.NaN },
+    ];
+    for (const bad of invalid) {
+      await expect(r.put({ ...bad, updatedAt: 2 }, 'data:bad')).rejects.toBeInstanceOf(CourseParseError);
+      await expect(r.put({ ...bad, updatedAt: 2 })).rejects.toBeInstanceOf(CourseParseError);
+    }
+    expect(await r.get('a')).toEqual(good);
+    expect(await r.list()).toEqual([{ id: 'a', seq: 1, updatedAt: 1, thumbnail: 'data:good' }]);
+  });
+
+  it('[REQ-TEC-08] put of a new invalid course writes nothing at all', async () => {
+    const name = dbName();
+    const r = new IdbCourseRepository(name);
+    const bad = { ...createCourse(1, { id: 'z' }), height: 0 };
+    await expect(r.put(bad, 'data:bad')).rejects.toBeInstanceOf(CourseParseError);
+    expect(await get('course:z', rawStore(name))).toBeUndefined();
+    expect(await get('thumb:z', rawStore(name))).toBeUndefined();
+    expect(await r.list()).toEqual([]);
+    expect(await r.nextSeq()).toBe(1);
   });
 
   it('[REQ-TEC-03] the IndexedDB implementation is usable wherever a CourseRepository is expected', () => {

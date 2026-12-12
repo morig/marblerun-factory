@@ -16,7 +16,7 @@ export interface CourseRepository {
   list(): Promise<CourseListItem[]>;
   /** 見つからない・壊れているときは null。 */
   get(id: string): Promise<Course | null>;
-  /** thumbnail を省くと、保存済みのサムネイルはそのまま残る。 */
+  /** thumbnail を省くと、保存済みのサムネイルはそのまま残る。parseCourse に通らないコースは CourseParseError で reject し、何も書かない。 */
   put(course: Course, thumbnail?: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** 次の新しいコースの番号。有効なコースの seq の最大値 + 1、1つもなければ 1。 */
@@ -76,6 +76,9 @@ export class IdbCourseRepository implements CourseRepository {
   }
 
   async put(course: Course, thumbnail?: string): Promise<void> {
+    // 読み戻せないデータは書かない（書くと一覧から消える）。直前の有効な版とサムネイルを残す。
+    // JSON を通して、保存データとして読み戻される形をそのまま検証する。CourseParseError で reject する。
+    parseCourse(JSON.parse(JSON.stringify(course)));
     if (thumbnail === undefined) {
       await set(courseKey(course.id), course, this.store);
     } else {

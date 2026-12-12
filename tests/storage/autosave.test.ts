@@ -1,13 +1,14 @@
+import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOSAVE_DELAY_MS } from '../../src/config';
 import { createCourse } from '../../src/model/course';
 import type { Course } from '../../src/model/types';
 import { Autosaver } from '../../src/storage/autosave';
-import type { CourseRepository } from '../../src/storage/repository';
+import { IdbCourseRepository, type CourseRepository } from '../../src/storage/repository';
 
 type Put = [Course, string | undefined];
 
-function fakeRepo(opts: { putImpl?: () => Promise<void> } = {}): CourseRepository & { puts: Put[] } {
+function fakeRepo(opts: { putImpl?: (course: Course) => Promise<void> } = {}): CourseRepository & { puts: Put[] } {
   const puts: Put[] = [];
   return {
     puts,
@@ -15,7 +16,7 @@ function fakeRepo(opts: { putImpl?: () => Promise<void> } = {}): CourseRepositor
     get: async () => null,
     put: async (course, thumbnail) => {
       puts.push([course, thumbnail]);
-      await opts.putImpl?.();
+      await opts.putImpl?.(course);
     },
     remove: async () => {},
     nextSeq: async () => 1,
@@ -118,5 +119,67 @@ describe('Autosaver', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(repo.puts.at(-1)).toEqual([c2, undefined]);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Autosaver with several courses', () => {
+  const x1 = createCourse(1, { id: 'x', now: 1 });
+  const x2 = { ...x1, updatedAt: 2 };
+  const y1 = createCourse(2, { id: 'y', now: 1 });
+  const y2 = { ...y1, updatedAt: 2 };
+
+  it('[REQ-CRS-04][REQ-TEC-02] scheduling another course saves the pending one first, so no edit is lost', async () => {
+    const repo = fakeRepo();
+    const s = new Autosaver(repo, (c) => `thumb-${c.id}`, 500);
+    s.schedule(x1);
+    s.schedule(x2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(repo.puts).toHaveLength(0);
+    s.schedule(y1); // the child opened another course within 500 ms
+    await vi.advanceTimersByTimeAsync(0);
+    expect(repo.puts).toEqual([[x2, 'thumb-x']]);
+    s.schedule(y2);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(repo.puts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(repo.puts).toEqual([[x2, 'thumb-x'], [y2, 'thumb-y']]);
+  });
+
+  it('[REQ-TEC-02] the earlier course is written before the later one, even when its save is slow', async () => {
+    let finishX = (): void => {};
+    const repo = fakeRepo({
+      putImpl: (course) => (course.id === 'x' ? new Promise<void>((resolve) => { finishX = resolve; }) : Promise.resolve()),
+    });
+    const s = new Autosaver(repo, () => undefined, 500);
+    s.schedule(x2);
+    s.schedule(y2);
+    const flushed = s.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(repo.puts.map(([c]) => c.id)).toEqual(['x']); // y waits for x
+    finishX();
+    await flushed;
+    expect(repo.puts).toEqual([[x2, undefined], [y2, undefined]]);
+  });
+});
+
+describe('Autosaver on top of the IndexedDB repository', () => {
+  it('[REQ-TEC-08] a course the repository refuses is logged and skipped, and the next valid one is still saved', async () => {
+    vi.useRealTimers(); // fake-indexeddb schedules with real timers
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const repo = new IdbCourseRepository(`autosave-db-${Date.now()}`);
+    const good = createCourse(1, { id: 'a', now: 1 });
+    const bad = { ...good, updatedAt: 2, parts: [...good.parts, { ...good.parts[0], id: 'second-start' }] };
+    const s = new Autosaver(repo, () => 'thumb', 500);
+    s.schedule(good);
+    await s.flush();
+    s.schedule(bad);
+    await expect(s.flush()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(await repo.get('a')).toEqual(good);
+    const better = { ...good, updatedAt: 3 };
+    s.schedule(better);
+    await s.flush();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(await repo.get('a')).toEqual(better);
   });
 });

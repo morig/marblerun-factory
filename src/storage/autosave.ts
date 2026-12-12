@@ -27,6 +27,8 @@ export class Autosaver {
   }
 
   schedule(course: Course): void {
+    // 別のコースの保存待ちが残っていたら、捨てずに先に保存する（アプリ全体で1つの Autosaver を使うため）
+    if (this.pending !== null && this.pending.id !== course.id) void this.save();
     this.pending = course;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.save(), this.delayMs);
