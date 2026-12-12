@@ -57,6 +57,9 @@ export const GRID_DOT = 1;
 export const GRID_LINE = 4;
 export const THUMB_MARGIN = 1;
 export const THUMB_JPEG_QUALITY = 0.7;
+/** コース一覧のサムネイルの大きさ（px。16:9）。 */
+export const THUMB_W = 320;
+export const THUMB_H = 180;
 export const RESULT_DELAY_SECONDS = 1.5;
 export const DRAG_THRESHOLD_PX = 6;
 export const HANDLE_HIT_PX = 28;

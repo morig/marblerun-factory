@@ -1,0 +1,239 @@
+/* 全画面・拡大とスクロールなし・安全領域を避ける（DES-12）。画面の文字は copy.ts から入れる。 */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  background: #fff7e0;
+  color: #3b2a1a;
+  font-family: 'Hiragino Maru Gothic ProN', 'Hiragino Kaku Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic', 'Meiryo', sans-serif;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.btn {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  box-shadow: 0 2px 0 rgba(59, 42, 26, 0.25);
+  cursor: pointer;
+}
+
+.btn:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: #ffb300;
+}
+
+.btn-danger {
+  background: #e53935;
+  color: #ffffff;
+}
+
+.btn-icon {
+  padding: 0;
+  font-size: 26px;
+}
+
+/* コース一覧 */
+
+.list-screen {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: none;
+}
+
+.list-title {
+  margin: 0;
+  font-size: 28px;
+}
+
+.course-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y; /* 一覧だけは縦にスクロールできる */
+}
+
+.course-card {
+  position: relative;
+  width: clamp(140px, 28vw, 260px);
+}
+
+.course-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  box-shadow: 0 2px 0 rgba(59, 42, 26, 0.25);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.course-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #e8dcc0; /* サムネイルがまだないときの無地 */
+}
+
+.course-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.course-number {
+  display: block;
+  padding: 4px 8px;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.course-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #3b2a1a;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 確認ダイアログ */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.dialog {
+  min-width: 260px;
+  padding: 24px 28px;
+  border-radius: 20px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.dialog-message {
+  margin: 0 0 20px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+/* コース作り（仮）。左の列に ＜ が一番上 */
+
+.editor-screen {
+  flex-direction: row;
+}
+
+.editor-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  flex: none;
+}
+
+/* 縦向きでは「よこに してね」を全面に出す（iOS は向きを固定できない。REQ-ENV-02） */
+
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #fff7e0;
+  font-size: 9vmin;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rotate-icon {
+  font-size: 18vmin;
+  transform: rotate(90deg);
+}
+
+@media (orientation: portrait) {
+  .rotate-overlay {
+    display: flex;
+  }
+}
