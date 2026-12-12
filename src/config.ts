@@ -20,6 +20,7 @@ export const STUCK_SECONDS = 10;
 export const MARBLE_OUT_MARGIN = 2;
 export const PART_OUT_MARGIN = 5;
 export const WALL_TOP = -20;
+export const WALL_THICKNESS = 1;
 export const SPRING_SPEED = 16;
 export const SPRING_SENSOR = 0.15;
 export const SPRING_COOLDOWN = 0.2;
