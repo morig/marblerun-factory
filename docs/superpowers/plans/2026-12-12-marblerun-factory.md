@@ -1,0 +1,1339 @@
+# マーブルラン・ファクトリー Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 6歳の子がスマホで2Dマーブルランのコースを作り、8個のマーブルの物理レースを見て楽しめる、オフライン対応の Web アプリを作る。
+
+**Architecture:** TypeScript + Vite のフレームワークなし SPA。Rapier 2D（WASM）で物理、Canvas 2D で描画、IndexedDB で保存、vite-plugin-pwa でオフライン化し、GitHub Pages で配信する。物理・レース・編集ロジックは DOM に依存しない純粋なモジュールにして Vitest で検証し、画面は Playwright（iPhone 14 Pro / Pixel 7 エミュレーション）で検証する。
+
+**Tech Stack:** TypeScript (strict), Vite, `@dimforge/rapier2d-compat`, `idb-keyval`, Vitest, jsdom, fake-indexeddb, Playwright, vite-plugin-pwa, `@vite-pwa/assets-generator`, GitHub Actions
+
+**Spec:** `docs/superpowers/specs/2026-12-12-marblerun-factory-design.md`（要件 ID の定義元）
+**Technical design:** `docs/superpowers/design/2026-12-12-marblerun-factory-technical-design.md`（DES-01〜20。各タスクの実装はここに従う）
+**Manual checks:** `docs/superpowers/manual-checks.md`
+
+## トレーサビリティの規則（全タスク共通）
+
+- 各タスクの `**Traces:**` 行は、そのタスクが実装する DES と、そのタスクのテストが検証する要件 ID を列挙する。`scripts/trace.mjs` がこの行を読む。書式を変えない
+- テスト名には検証する要件 ID を角括弧で入れる（例: `it('[REQ-PHY-03] marbles pass through each other', ...)`）。1つのテストに複数可
+- 各タスクの最後に `npm run trace` を実行し、そのタスクの要件が「設計・タスク・検証」でつながったことを `docs/superpowers/traceability.md` で確認してからコミットする
+- Task 20 で `--strict` を CI に入れ、抜けがあれば失敗させる
+
+## Global Constraints
+
+- Node 20 以上。パッケージは上の Tech Stack 以外を追加しない
+- TypeScript `strict: true`。`src/` に `.js` を置かない
+- 世界座標: 単位 u、原点はコース左上、y 下向き、角度はラジアンで時計回りが正。コース幅 9u、画面1枚 = 18u
+- 物理の初期化は `initPhysics()`（Task 4）を1回 await してから。テストは `beforeAll(initPhysics)`
+- Vite の `base` は `/marblerun-factory/`
+- 画面の文字はすべて `src/app/copy.ts` の `COPY` から取る。ひらがな・長音「ー」・空白・句読点のみ。スタートは 🚩、ゴールは 🏁 のアイコンだけ
+- `COPY` の値（そのまま使う）: appName「まーぶるらん」, newCourse「あたらしく つくる」, deleteConfirm「けしても いい？」, delete「けす」, cancel「やめる」, back「もどる」, undo「もどす」, run「はしらせる」, extend「のばす」, tabFixed「うごかない」, tabFree「うごく」, tabForce「ちから」, rect「しかく」, circle「まる」, triangle「さんかく」, nail「くぎ」, spring「ばね」, cannon「たいほう」, fan「せんぷうき」, end「おわり」, result「けっか」, again「もういっかい」, edit「なおす」, rotate「たてに してね」
+- 定数はすべて `src/config.ts`（値は Task 2 のコードブロックのとおり）。他のファイルに数値を直書きしない
+- 保存は `CourseRepository` 経由のみ
+- コミットは Conventional Commits。本文の最後に `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+
+## Review Focus
+
+- 部品を大量に置く（150 個）: ゴーストの再計算が 200ms 以内に終わり、操作が固まらない → Task 7 に性能テスト
+- 編集の途中でアプリが隠れる（ホームへ戻る、電話）: 直前の編集が失われない → Task 12 の flush テストと Task 15 の E2E
+- 画面復帰直後の巨大なフレーム間隔: マーブルがワープせず、処理落ちが連鎖しない → Task 16 の `stepsForFrame` テスト
+- 部品をコースの左右・上下の外へドラッグして離す: コース内に収まる → Task 8 のテスト
+- 壊れた・古い形式の保存データ: 一覧から外れるだけでアプリは起動する → Task 12 のテスト
+
+## ファイル構成
+
+```
+index.html, vite.config.ts, tsconfig.json, package.json, playwright.config.ts, pwa-assets.config.ts
+public/icon.svg
+scripts/trace-lib.mjs, scripts/trace.mjs                    DES-20
+src/config.ts                                               DES-02
+src/model/types.ts, src/model/course.ts                     DES-03
+src/model/geometry.ts, src/physics/colliders.ts             DES-04
+src/physics/rapier.ts, src/physics/world.ts                 DES-05
+src/physics/forces.ts                                       DES-06
+src/sim/rng.ts, src/sim/raceSim.ts                          DES-07
+src/sim/ghosts.ts                                           DES-08
+src/physics/query.ts, src/editor/placement.ts               DES-09
+src/editor/store.ts                                         DES-10
+src/editor/gestures.ts, src/render/handles.ts, src/editor/controller.ts   DES-11
+src/app/copy.ts, listScreen.ts, editorScreen.ts, raceScreen.ts, resultOverlay.ts, style.css   DES-12
+src/race/camera.ts                                          DES-13
+src/race/loop.ts                                            DES-14
+src/render/view.ts, src/render/textures.ts, src/render/renderer.ts        DES-15
+src/audio/sound.ts                                          DES-16
+src/storage/repository.ts, src/storage/autosave.ts          DES-17
+src/app/pwa.ts                                              DES-18
+src/app/main.ts, src/app/router.ts, src/app/debug.ts        DES-01
+.github/workflows/deploy.yml                                DES-19
+tests/**  (Vitest, src と同じ構成)   e2e/**  (Playwright)
+```
+
+---
+
+### Task 1: プロジェクトの土台とトレーサビリティ検証
+
+**Traces:** DES-01, DES-20, REQ-TEC-01, REQ-TEC-06
+
+**Files:**
+- Create: `.gitignore`, `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/app/main.ts`（空のエントリ）, `scripts/trace-lib.mjs`, `scripts/trace.mjs`
+- Test: `tests/trace/trace-lib.test.ts`
+
+**Interfaces:**
+- Produces（`scripts/trace-lib.mjs`、すべて純粋関数）:
+  - `extractRequirements(specText: string): Map<string, string>` — `[REQ-xxx-nn]` と `[AG-nn]` の最初の出現を定義とし、ID → 後続の本文（`**` を除く）
+  - `extractDesign(text: string): { id: string; title: string; reqs: string[]; modules: string[] }[]`
+  - `extractTasks(text: string): { n: number; title: string; traces: string[] }[]`
+  - `extractTestRefs(files: { path: string; text: string }[]): Map<string, string[]>`
+  - `extractManualChecks(text: string): { id: string; reqs: string[]; done: boolean }[]`
+  - `buildMatrix(input: { requirements: Map<string,string>; design: ...; tasks: ...; testRefs: Map<string,string[]>; manualChecks: ...; fileExists: (p: string) => boolean }): { rows: { id: string; text: string; des: string[]; tasks: number[]; tests: string[]; manual: string[] }[]; gaps: ({ id: string; missing: 'design' | 'task' | 'verification' } | { id: string; missing: 'module'; path: string })[] }`
+  - `renderMarkdown(matrix): string`
+- Produces（npm scripts）: `dev`, `build`（`tsc --noEmit && vite build`）, `build:e2e`（`vite build --mode e2e`）, `preview`, `test`（`vitest run`）, `e2e`（`playwright test`）, `trace`（`node scripts/trace.mjs`）, `check`（`tsc --noEmit && vitest run && node scripts/trace.mjs`）
+
+- [ ] **Step 1: リポジトリを初期化する**
+
+`git init`。`.gitignore` に `node_modules/ dist/ .superpowers/ .playwright-mcp/ test-results/ playwright-report/` を書く。
+
+- [ ] **Step 2: パッケージとビルド設定を入れる**
+
+`npm init -y` → 依存を入れる（runtime: `@dimforge/rapier2d-compat idb-keyval`、dev: `typescript vite vitest jsdom fake-indexeddb @playwright/test vite-plugin-pwa @vite-pwa/assets-generator`）。`"type": "module"`。上記 scripts を設定。`tsconfig.json`: `strict`, `target ES2022`, `module ESNext`, `moduleResolution bundler`, `lib ["ES2022","DOM","DOM.Iterable"]`, `include ["src","tests","e2e"]`。`vite.config.ts`: `base: '/marblerun-factory/'`、`test: { include: ['tests/**/*.test.ts'] }`。`index.html` は `<div id="app">` と `src/app/main.ts` の読み込みだけ。
+
+- [ ] **Step 3: 失敗するテストを書く**
+
+```ts
+// tests/trace/trace-lib.test.ts
+import { describe, it, expect } from 'vitest';
+import { extractRequirements, extractDesign, extractTasks, extractTestRefs, extractManualChecks, buildMatrix, renderMarkdown } from '../../scripts/trace-lib.mjs';
+
+describe('trace-lib', () => {
+  it('extracts REQ and AG definitions only', () => {
+    const r = extractRequirements('- **[REQ-PHY-03]** マーブル同士は衝突しない\n- **[AG-02]** 食い違う\n- **[GOAL-01]** x\n- 参照（→ REQ-PHY-03）');
+    expect([...r.keys()]).toEqual(['REQ-PHY-03', 'AG-02']);
+    expect(r.get('REQ-PHY-03')).toBe('マーブル同士は衝突しない');
+  });
+  it('reads 要件 and モジュール lines under DES headings', () => {
+    const d = '### DES-05 物理ワールド\n\n- 要件: REQ-PHY-03, AG-03\n- モジュール: `src/physics/world.ts`, `src/physics/rapier.ts`\n\n### DES-20 トレーサビリティ\n\n- 要件: （全要件）\n- モジュール: `scripts/trace.mjs`';
+    expect(extractDesign(d)).toEqual([
+      { id: 'DES-05', title: '物理ワールド', reqs: ['REQ-PHY-03', 'AG-03'], modules: ['src/physics/world.ts', 'src/physics/rapier.ts'] },
+      { id: 'DES-20', title: 'トレーサビリティ', reqs: [], modules: ['scripts/trace.mjs'] },
+    ]);
+  });
+  it('reads the Traces line of each task', () => {
+    expect(extractTasks('### Task 4: 物理ワールド\n\n**Traces:** DES-05, REQ-PHY-03, AG-03\n'))
+      .toEqual([{ n: 4, title: '物理ワールド', traces: ['DES-05', 'REQ-PHY-03', 'AG-03'] }]);
+  });
+  it('maps ids found in test files to the files', () => {
+    const m = extractTestRefs([
+      { path: 'tests/a.test.ts', text: "it('[REQ-PHY-03] pass', () => {})" },
+      { path: 'e2e/b.spec.ts', text: "test('[REQ-PHY-03][AG-03] x', async () => {})" },
+    ]);
+    expect(m.get('REQ-PHY-03')).toEqual(['tests/a.test.ts', 'e2e/b.spec.ts']);
+    expect(m.get('AG-03')).toEqual(['e2e/b.spec.ts']);
+  });
+  it('reads manual checks with their ids and state', () => {
+    expect(extractManualChecks('- [ ] [MC-04] (REQ-RAC-10) 音\n- [x] [MC-05] (REQ-TEC-05, AG-01) url'))
+      .toEqual([{ id: 'MC-04', reqs: ['REQ-RAC-10'], done: false }, { id: 'MC-05', reqs: ['REQ-TEC-05', 'AG-01'], done: true }]);
+  });
+  it('reports missing design, task, verification and module files', () => {
+    const m = buildMatrix({
+      requirements: new Map([['REQ-PHY-01', 'a'], ['REQ-PHY-02', 'b']]),
+      design: [{ id: 'DES-05', title: 't', reqs: ['REQ-PHY-01', 'REQ-PHY-02'], modules: ['src/x.ts'] }],
+      tasks: [{ n: 4, title: 't', traces: ['DES-05', 'REQ-PHY-01'] }],
+      testRefs: new Map([['REQ-PHY-01', ['tests/x.test.ts']]]),
+      manualChecks: [],
+      fileExists: () => false,
+    });
+    expect(m.gaps).toEqual([
+      { id: 'REQ-PHY-02', missing: 'task' },
+      { id: 'REQ-PHY-02', missing: 'verification' },
+      { id: 'DES-05', missing: 'module', path: 'src/x.ts' },
+    ]);
+    expect(m.rows[0]).toEqual({ id: 'REQ-PHY-01', text: 'a', des: ['DES-05'], tasks: [4], tests: ['tests/x.test.ts'], manual: [] });
+    expect(renderMarkdown(m)).toContain('| REQ-PHY-01 |');
+  });
+});
+```
+
+- [ ] **Step 4: 失敗を確認する**
+
+Run: `npx vitest run tests/trace/trace-lib.test.ts`
+Expected: FAIL（`scripts/trace-lib.mjs` が存在しない）
+
+- [ ] **Step 5: `scripts/trace-lib.mjs` を実装する**
+
+ID の正規表現は `/\[((?:REQ-[A-Z]{3}|AG)-\d{2})\]/g`（定義・テスト用）と、設計・計画・手動確認の行の中では角括弧なしの `/\b((?:REQ-[A-Z]{3}|AG|DES)-\d{2})\b/g`。gaps の順は「要件ごとに design → task → verification」の後に module。`renderMarkdown` は表（ID | 要件 | 設計 | タスク | 自動テスト | 手動確認）と「抜け」節を出す。
+
+- [ ] **Step 6: テストが通ることを確認する**
+
+Run: `npx vitest run tests/trace/trace-lib.test.ts`
+Expected: PASS（6 tests）
+
+- [ ] **Step 7: `scripts/trace.mjs`（CLI）を実装して動かす**
+
+仕様書・技術設計書・計画・`manual-checks.md` と、`tests/**/*.test.ts`・`e2e/**/*.spec.ts`（`fs.readdirSync(dir, { recursive: true })`）を読み、`docs/superpowers/traceability.md` を書き出し、`requirements: N, gaps: M` を表示する。`--strict` のときだけ gaps > 0 で exit 1。
+
+Run: `npm run trace`
+Expected: exit 0、`docs/superpowers/traceability.md` が生成され、まだテストがないので多数の verification gap が表示される
+
+- [ ] **Step 8: コミットする**
+
+```bash
+git add -A
+git commit -m "chore: scaffold project and add traceability checker"
+```
+
+---
+
+### Task 2: 定数とコースモデル
+
+**Traces:** DES-02, DES-03, REQ-CRS-02, REQ-PRT-01, REQ-PRT-09, REQ-PRT-10, REQ-PRT-11, REQ-TEC-08, REQ-RAC-01
+
+**Files:**
+- Create: `src/config.ts`, `src/model/types.ts`, `src/model/course.ts`, `tests/helpers/courses.ts`
+- Test: `tests/model/course.test.ts`
+
+**Interfaces:**
+- Produces（`types.ts`）: 技術設計書 DES-03 の `Vec2`, `Pose`, `ShapeKind`, `Mobility`, `ForceKind`, `ShapePart`, `ForcePart`, `MarkerPart`, `Part`, `Course` をそのまま。加えて `type PartTemplate = { kind: 'shape'; shape: ShapeKind; mobility: Mobility } | { kind: ForceKind }`
+- Produces（`course.ts`）:
+  - `createCourse(seq: number, opts?: { id?: string; now?: number }): Course`
+  - `createPart(template: PartTemplate, at: Vec2, id?: string): Part`（大きさは `DEFAULT_SIZES`、角度 0、free の nails は `[]`、id 省略時 `crypto.randomUUID()`）
+  - `extendCourse(course: Course, now?: number): Course | null`（上限なら null）
+  - `clampSize(v: number): number`
+  - `isFree(part: Part): boolean`
+  - `findPart(course: Course, id: string): Part | undefined`
+  - `class CourseParseError extends Error`、`parseCourse(data: unknown): Course`
+- Produces（`tests/helpers/courses.ts`、テスト専用）:
+  - `course(parts: Part[], opts?: { height?: number; start?: Vec2 | null; goal?: Vec2 | null; goalSize?: { w: number; h: number } }): Course`（既定 height 36、start (4.5,2)、goal (4.5,height−2) で大きさは `DEFAULT_SIZES`。null で省略）
+  - `fixed(shape: ShapeKind, x: number, y: number, w: number, h: number, angle?: number, id?: string): ShapePart`
+  - `free(shape: ShapeKind, x: number, y: number, w: number, h: number, angle?: number, nails?: Vec2[], id?: string): ShapePart`
+  - `force(kind: ForceKind, x: number, y: number, angle?: number, id?: string): ForcePart`
+  - `floor(y: number, id?: string): ShapePart`（= `fixed('rect', 4.5, y, 9, 0.2, 0, id)`）
+  - `domino(x: number, floorY: number, angle?: number, id?: string): ShapePart`（0.15×1.2、底が床の上面 `floorY−0.1` に接する位置）
+
+- [ ] **Step 1: `src/config.ts` を書く**（値は以下で確定。調整するときはこのファイルだけ変える）
+
+```ts
+export const COURSE_WIDTH = 9;
+export const SCREEN_HEIGHT = 18;
+export const INITIAL_SCREENS = 5;
+export const MAX_SCREENS = 20;
+export const GRAVITY = 25;
+export const FIXED_DT = 1 / 120;
+export const MAX_STEPS_PER_FRAME = 8;
+export const MAX_FRAME_DT = 0.25;
+export const MARBLE_COUNT = 8;
+export const MARBLE_RADIUS = 0.22;
+export const MARBLE_COLORS = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00', '#ec407a', '#00acc1'] as const;
+export const MARBLE_DENSITY = 3;
+export const PART_DENSITY = 1;
+export const FRICTION = 0.4;
+export const RESTITUTION = 0.3;
+export const SPAWN_SPACING = 0.6;
+export const SPAWN_JITTER = 0.01;
+export const STUCK_SPEED = 0.05;
+export const STUCK_SECONDS = 10;
+export const MARBLE_OUT_MARGIN = 2;
+export const PART_OUT_MARGIN = 5;
+export const WALL_TOP = -20;
+export const SPRING_SPEED = 16;
+export const SPRING_SENSOR = 0.15;
+export const SPRING_COOLDOWN = 0.2;
+export const CANNON_SPEED = 18;
+export const CANNON_COOLDOWN = 0.25;
+export const CANNON_MAX_RADIUS = 0.6;
+export const CANNON_EXIT_GAP = 0.3;
+export const FAN_RANGE = 4;
+export const FAN_ACCEL = 30;
+export const PART_MIN_SIZE = 0.2;
+export const PART_MAX_SIZE = 9;
+export const SNAP_ANGLE = (5 * Math.PI) / 180;
+export const SNAP_DISTANCE = 0.3;
+export const SNAP_GAP = 0.002;
+export const SNAP_LIFT_STEP = 0.02;
+export const GHOST_SECONDS = 2;
+export const GHOST_POS_EPS = 0.05;
+export const GHOST_ANGLE_EPS = (3 * Math.PI) / 180;
+export const UNDO_LIMIT = 50;
+export const AUTOSAVE_DELAY_MS = 500;
+export const CAMERA_PADDING = 1.5;
+export const RACE_ZOOM = [0.5, 1.0] as const;
+export const EDITOR_ZOOM = [0.5, 2.0] as const;
+export const GOAL_HOLD_SECONDS = 2;
+export const MANUAL_CAMERA_TIMEOUT = 3;
+export const CAMERA_SMOOTHING = 4;
+export const RESULT_DELAY_SECONDS = 1.5;
+export const DRAG_THRESHOLD_PX = 6;
+export const HANDLE_HIT_PX = 28;
+export const PART_HIT_TOLERANCE_PX = 10;
+export const ROTATE_HANDLE_OFFSET_PX = 36;
+export const HIT_MIN_INTERVAL_MS = 80;
+export const HIT_MAX_PER_SECOND = 12;
+export const START_POS = { x: 4.5, y: 2 };
+export const GOAL_INSET = 2;
+export const DEFAULT_SIZES = {
+  rect: { w: 2, h: 0.25 }, circle: { w: 0.6, h: 0.6 }, triangle: { w: 1, h: 0.8 },
+  spring: { w: 0.8, h: 0.5 }, cannon: { w: 1.2, h: 0.5 }, fan: { w: 0.6, h: 1 },
+  start: { w: 4.8, h: 0.8 }, goal: { w: 3, h: 0.6 },
+} as const;
+```
+
+- [ ] **Step 2: 失敗するテストを書く**
+
+```ts
+// tests/model/course.test.ts
+it('[REQ-CRS-02] a new course is 9u wide and 5 screens tall', () => {
+  const c = createCourse(1); expect(c.width).toBe(9); expect(c.height).toBe(90); expect(c.schemaVersion).toBe(1);
+});
+it('[REQ-PRT-09][REQ-PRT-10] a new course has one start near the top and one goal near the bottom', () => {
+  const c = createCourse(1);
+  const starts = c.parts.filter(p => p.kind === 'start'); const goals = c.parts.filter(p => p.kind === 'goal');
+  expect(starts).toHaveLength(1); expect(starts[0]).toMatchObject({ x: 4.5, y: 2 });
+  expect(goals).toHaveLength(1); expect(goals[0]).toMatchObject({ x: 4.5, y: 88 });
+});
+it('[REQ-CRS-02] extendCourse adds one screen until 20 screens', () => {
+  let c: Course | null = createCourse(1);
+  expect(extendCourse(c)!.height).toBe(108);
+  for (let i = 5; i < 20; i++) c = extendCourse(c!);
+  expect(c!.height).toBe(360); expect(extendCourse(c!)).toBeNull();
+});
+it('[REQ-PRT-11] sizes are clamped to 0.2..9', () => {
+  expect(clampSize(0.05)).toBe(0.2); expect(clampSize(12)).toBe(9); expect(clampSize(1.5)).toBe(1.5);
+});
+it('[REQ-PRT-01] createPart takes mobility from the template and free parts start without nails', () => {
+  const p = createPart({ kind: 'shape', shape: 'rect', mobility: 'free' }, { x: 1, y: 2 });
+  expect(p).toMatchObject({ kind: 'shape', mobility: 'free', nails: [], x: 1, y: 2, w: 2, h: 0.25, angle: 0 });
+  expect(isFree(p)).toBe(true);
+  expect(isFree(createPart({ kind: 'spring' }, { x: 1, y: 2 }))).toBe(false);
+});
+it('[REQ-TEC-08] parseCourse round-trips JSON and rejects other schema versions', () => {
+  const c = createCourse(3);
+  expect(parseCourse(JSON.parse(JSON.stringify(c)))).toEqual(c);
+  expect(() => parseCourse({ ...c, schemaVersion: 2 })).toThrow(CourseParseError);
+  expect(() => parseCourse({})).toThrow(CourseParseError);
+  expect(() => parseCourse({ ...c, parts: [{ kind: 'shape', shape: 'hexagon' }] })).toThrow(CourseParseError);
+});
+it('[REQ-RAC-01] there are eight distinct marble colors', () => {
+  expect(new Set(MARBLE_COLORS).size).toBe(MARBLE_COUNT);
+});
+```
+
+- [ ] **Step 3: 失敗を確認する** — Run: `npx vitest run tests/model/course.test.ts` / Expected: FAIL（モジュールなし）
+
+- [ ] **Step 4: `types.ts`, `course.ts`, `tests/helpers/courses.ts` を実装する**
+
+`parseCourse` は全フィールドの型、`kind`・`shape`・`mobility` の列挙値、数値の有限性を確かめる。更新系は新しいオブジェクトを返す（`updatedAt` を `now ?? Date.now()` に）。
+
+- [ ] **Step 5: テストが通ることを確認する** — Run: `npx vitest run tests/model/course.test.ts` / Expected: PASS
+
+- [ ] **Step 6: `npm run trace` で Task 2 の要件に verification が付いたことを確認し、コミットする**
+
+```bash
+git add -A && git commit -m "feat(model): add constants and course data model"
+```
+
+---
+
+### Task 3: 形状と幾何
+
+**Traces:** DES-04, REQ-PRT-02, REQ-PRT-03, REQ-PRT-11, AG-01
+
+**Files:**
+- Create: `src/model/geometry.ts`, `src/physics/colliders.ts`
+- Test: `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`
+
+**Interfaces:**
+- Consumes: Task 2 の型
+- Produces（`geometry.ts`）:
+  - `localToWorld(pose: Pose, p: Vec2): Vec2`、`worldToLocal(pose: Pose, p: Vec2): Vec2`
+  - `partOutline(part: Part): Vec2[]`（ローカル座標の凸多角形）
+  - `partAabb(part: Part): { minX: number; minY: number; maxX: number; maxY: number }`
+  - `pointInPart(part: Part, p: Vec2, tol: number): boolean`（tol は u）
+  - `topmostPartAt(parts: Part[], p: Vec2, tol: number): Part | undefined`（配列の後ろほど上）
+- Produces（`colliders.ts`）: `type ColliderSpec = { type: 'cuboid'; hx: number; hy: number } | { type: 'ball'; r: number } | { type: 'convex'; points: Vec2[] }`、`colliderSpec(part: Part): ColliderSpec`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/model/geometry.test.ts
+it('rotating +90° maps local +x to world +y (y-down, clockwise)', () => {
+  const w = localToWorld({ x: 2, y: 3, angle: Math.PI / 2 }, { x: 1, y: 0 });
+  expect(w.x).toBeCloseTo(2); expect(w.y).toBeCloseTo(4);
+  const back = worldToLocal({ x: 2, y: 3, angle: Math.PI / 2 }, w);
+  expect(back.x).toBeCloseTo(1); expect(back.y).toBeCloseTo(0);
+});
+it('[REQ-PRT-02][REQ-PRT-03] triangle apex points up', () => {
+  expect(partOutline(fixed('triangle', 0, 0, 1, 0.8))).toEqual([{ x: 0, y: -0.4 }, { x: 0.5, y: 0.4 }, { x: -0.5, y: 0.4 }]);
+});
+it('partAabb of a rect rotated 90° swaps its extents', () => {
+  const a = partAabb(fixed('rect', 4, 4, 2, 0.2, Math.PI / 2));
+  expect(a.maxX - a.minX).toBeCloseTo(0.2); expect(a.maxY - a.minY).toBeCloseTo(2);
+});
+it('[AG-01] a thin domino can be hit within the tolerance', () => {
+  const d = free('rect', 5, 5, 0.15, 1.2);
+  expect(pointInPart(d, { x: 5.25, y: 5 }, 0.23)).toBe(true);
+  expect(pointInPart(d, { x: 5.25, y: 5 }, 0)).toBe(false);
+});
+it('topmostPartAt prefers the part drawn last', () => {
+  const a = fixed('rect', 4, 4, 2, 2, 0, 'a'); const b = fixed('rect', 4, 4, 1, 1, 0, 'b');
+  expect(topmostPartAt([a, b], { x: 4, y: 4 }, 0)!.id).toBe('b');
+});
+// tests/physics/colliders.test.ts
+it('[REQ-PRT-11] a circle with w≠h becomes a 32-point ellipse, w=h stays a ball', () => {
+  const s = colliderSpec(free('circle', 0, 0, 1, 0.5));
+  expect(s.type).toBe('convex');
+  if (s.type === 'convex') { expect(s.points).toHaveLength(32); expect(Math.max(...s.points.map(p => p.x))).toBeCloseTo(0.5); expect(Math.max(...s.points.map(p => p.y))).toBeCloseTo(0.25); }
+  expect(colliderSpec(free('circle', 0, 0, 0.6, 0.6))).toEqual({ type: 'ball', r: 0.3 });
+});
+it('rects and force parts are cuboids', () => {
+  expect(colliderSpec(fixed('rect', 0, 0, 2, 0.25))).toEqual({ type: 'cuboid', hx: 1, hy: 0.125 });
+  expect(colliderSpec(force('fan', 0, 0))).toEqual({ type: 'cuboid', hx: 0.3, hy: 0.5 });
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/model/geometry.test.ts tests/physics/colliders.test.ts` / Expected: FAIL
+- [ ] **Step 3: `geometry.ts` と `colliders.ts` を実装する**（楕円は角度 0 から等間隔 32 点。`pointInPart` はローカル座標で、多角形の内側か辺までの距離 ≤ tol）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(model): add part geometry and collider specs"`
+
+---
+
+### Task 4: 物理ワールド
+
+**Traces:** DES-05, REQ-PHY-01, REQ-PHY-03, REQ-PHY-04, REQ-PRT-02, REQ-PRT-03, REQ-PRT-04, REQ-PRT-10, REQ-PRT-12, REQ-PRT-13, REQ-PRT-14, REQ-CRS-03, REQ-TEC-07, REQ-RAC-10, AG-03
+
+**Files:**
+- Create: `src/physics/rapier.ts`, `src/physics/world.ts`, `tests/helpers/physics.ts`（`run(w: PhysicsWorld, n: number): StepEvents` — n 回 step して全イベントを連結）
+- Test: `tests/physics/world.test.ts`
+
+**Interfaces:**
+- Consumes: `colliderSpec`, `localToWorld`, config
+- Produces（`rapier.ts`）: `initPhysics(): Promise<void>`（2回目以降は何もしない）、`getRapier(): typeof import('@dimforge/rapier2d-compat').default`（未初期化なら throw）
+- Produces（`world.ts`）:
+  - `interface StepEvents { hits: { marble: number; speed: number }[]; goalEnters: number[]; launches: { partId: string; kind: 'spring' | 'cannon' }[] }`
+  - `interface MarbleBodyState { x: number; y: number; angle: number; vx: number; vy: number }`
+  - `interface PhysicsWorld { step(): StepEvents; addMarble(index: number, at: Vec2, vel?: Vec2): void; removeMarble(index: number): void; marble(index: number): MarbleBodyState | null; partPoses(): Map<string, Pose>; pose(partId: string): Pose | null; bodyType(partId: string): 'fixed' | 'dynamic' | null; material(partId: string): { friction: number; restitution: number } | null; dispose(): void }`
+  - `buildWorld(course: Course): PhysicsWorld`（`partPoses` は残っている自由部品だけ。`pose` は残っている任意の部品）
+
+- [ ] **Step 1: 失敗するテストを書く**（`beforeAll(initPhysics)`。`run` は `tests/helpers/physics.ts`）
+
+```ts
+it('[REQ-PRT-02][REQ-PRT-03] body types follow mobility', () => {
+  const w = buildWorld(course([fixed('rect', 4.5, 10, 2, 0.2, 0, 'f'), free('rect', 4.5, 5, 1, 0.2, 0, [], 'm')]));
+  expect(w.bodyType('f')).toBe('fixed'); expect(w.bodyType('m')).toBe('dynamic');
+});
+it('[REQ-PRT-02] a fixed part never moves; [REQ-PRT-03] a free part falls', () => {
+  const w = buildWorld(course([fixed('rect', 4.5, 10, 2, 0.2, 0, 'f'), free('rect', 4.5, 5, 1, 0.2, 0, [], 'm')]));
+  run(w, 60);
+  expect(w.pose('f')).toEqual({ x: 4.5, y: 10, angle: 0 }); expect(w.partPoses().has('f')).toBe(false);
+  expect(w.partPoses().get('m')!.y).toBeGreaterThan(5.5);
+});
+it('[REQ-PHY-03] marbles pass through each other but rest on parts', () => {
+  const w = buildWorld(course([floor(10)]));
+  w.addMarble(0, { x: 4.5, y: 8 }); w.addMarble(1, { x: 4.5, y: 8 }); run(w, 240);
+  const a = w.marble(0)!, b = w.marble(1)!;
+  expect(a.y).toBeCloseTo(10 - 0.1 - 0.22, 1); expect(Math.abs(a.x - b.x)).toBeLessThan(0.01);
+});
+it('[REQ-PRT-04] a nailed free plank rotates around the nail', () => {
+  const w = buildWorld(course([free('rect', 4.5, 10, 3, 0.2, 0, [{ x: -1, y: 0 }], 'p')])); run(w, 120);
+  const pose = w.partPoses().get('p')!; const nail = localToWorld(pose, { x: -1, y: 0 });
+  expect(Math.hypot(nail.x - 3.5, nail.y - 10)).toBeLessThan(0.03); expect(Math.abs(pose.angle)).toBeGreaterThan(0.3);
+});
+it('[REQ-TEC-07][AG-03] a fast marble does not tunnel through a thin floor', () => {
+  const w = buildWorld(course([fixed('rect', 4.5, 10, 9, 0.05)])); w.addMarble(0, { x: 4.5, y: 2 }, { x: 0, y: 80 }); run(w, 120);
+  expect(w.marble(0)!.y).toBeLessThan(10);
+});
+it('[REQ-CRS-03] side walls keep marbles and free parts inside', () => {
+  const w = buildWorld(course([fixed('rect', 5, 8, 9, 0.2, 0.4), free('circle', 2, 6, 0.6, 0.6, 0, [], 'c')]));
+  w.addMarble(0, { x: 8.5, y: 3 }, { x: 40, y: 0 }); run(w, 240);
+  expect(w.marble(0)!.x).toBeLessThanOrEqual(9 - 0.22 + 0.02); expect(w.partPoses().get('c')!.x).toBeLessThanOrEqual(9 - 0.3 + 0.02);
+});
+it('[REQ-PRT-13] a free part that falls below the bottom is removed', () => {
+  const w = buildWorld(course([free('rect', 4.5, 16, 1, 0.2, 0, [], 'm')], { height: 18 })); run(w, 120);
+  expect(w.partPoses().has('m')).toBe(false); expect(w.bodyType('m')).toBeNull();
+});
+it('[REQ-PRT-13] a toppled domino stays on the floor', () => {
+  const w = buildWorld(course([floor(10), domino(4.5, 10, 0.4, 'd')])); run(w, 240);
+  const d = w.partPoses().get('d')!; expect(Math.abs(d.angle)).toBeGreaterThan(1.2); expect(d.y).toBeGreaterThan(9);
+});
+it('[REQ-PRT-14][REQ-PHY-01] a rolling marble topples a domino', () => {
+  const w = buildWorld(course([floor(10), domino(5, 10, 0, 'd')])); w.addMarble(0, { x: 2, y: 9.68 }, { x: 4, y: 0 }); run(w, 240);
+  expect(Math.abs(w.partPoses().get('d')!.angle)).toBeGreaterThan(Math.PI / 4);
+});
+it('[REQ-PHY-04] all marbles share one world of free parts', () => {
+  const w = buildWorld(course([floor(10), domino(5, 10, 0, 'd')]));
+  for (let i = 0; i < 8; i++) w.addMarble(i, { x: 1 + i * 0.5, y: 5 });
+  expect([...w.partPoses().keys()]).toEqual(['d']);
+});
+it('[REQ-PRT-12] every part has the same material', () => {
+  const w = buildWorld(course([fixed('rect', 4.5, 10, 2, 0.2, 0, 'f'), free('circle', 4.5, 5, 0.6, 0.6, 0, [], 'm')]));
+  expect(w.material('f')).toEqual({ friction: FRICTION, restitution: RESTITUTION }); expect(w.material('m')).toEqual(w.material('f'));
+});
+it('[REQ-RAC-10] a marble landing on a part emits a hit; [REQ-PRT-10] entering the goal is reported', () => {
+  const w = buildWorld(course([floor(10)], { goal: { x: 4.5, y: 20 } }));
+  w.addMarble(0, { x: 4.5, y: 8 }); w.addMarble(1, { x: 4.5, y: 18 });
+  const ev = run(w, 120);
+  expect(ev.hits.some(h => h.marble === 0 && h.speed > 0)).toBe(true); expect(ev.goalEnters).toContain(1);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/physics/world.test.ts` / Expected: FAIL
+- [ ] **Step 3: `rapier.ts` と `world.ts` を実装する**
+
+DES-05 のとおり。コライダーのハンドル → `{ kind: 'marble', index } | { kind: 'part', id } | { kind: 'wall' } | { kind: 'goal' } | { kind: 'sensor', id, role }` の表を持つ。衝突グループは `(membership << 16) | filter`（MARBLE=0x1, PART=0x2, WALL=0x4, SENSOR=0x8。マーブルの filter = PART|WALL|SENSOR、自由部品 = MARBLE|PART|WALL|SENSOR、固定部品 = MARBLE|PART、壁 = MARBLE|PART、ゴール = MARBLE）。マーブルとセンサーは `ActiveEvents.COLLISION_EVENTS`、`EventQueue` を `step` に渡し、接触開始で hits（速さはマーブルの線速度の大きさ）と goalEnters を作る。マーブル・自由部品は `setCcdEnabled(true)`。Rapier の正確なメソッド名と引数はインストールした版の型定義で確認する。
+
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(physics): build Rapier world from a course"`
+
+---
+
+### Task 5: 力部品
+
+**Traces:** DES-06, REQ-PHY-02, REQ-PRT-05, REQ-PRT-06, REQ-PRT-07, REQ-PRT-08
+
+**Files:**
+- Create: `src/physics/forces.ts`
+- Modify: `src/physics/world.ts`（`buildWorld` で `ForceSystem` を作り、`step()` の前後で呼ぶ。`launches` を埋める）
+- Test: `tests/physics/forces.test.ts`
+
+**Interfaces:**
+- Consumes: Task 4 の内部（剛体・コライダーの表）
+- Produces: `cannonIntakeCenter(part: ForcePart): Vec2`、`cannonMuzzlePoint(part: ForcePart): Vec2`（どちらも世界座標）、`springNormal(part: ForcePart): Vec2`（ローカル −y を回した単位ベクトル）、`class ForceSystem`（world.ts 専用。`beforeStep(): void`、`onSensorEnter(sensorId: string, role: 'spring' | 'cannon', body): void`）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+it('[REQ-PRT-05] force parts are fixed bodies', () => {
+  const w = buildWorld(course([force('spring', 2, 10, 0, 's'), force('cannon', 4, 10, 0, 'c'), force('fan', 6, 10, 0, 'f')]));
+  expect(['s', 'c', 'f'].map(id => w.bodyType(id))).toEqual(['fixed', 'fixed', 'fixed']);
+});
+it('[REQ-PRT-06] a spring launches a marble along its normal', () => {
+  const w = buildWorld(course([force('spring', 4.5, 10, 0, 's')])); w.addMarble(0, { x: 4.5, y: 8.5 });
+  let minVy = 0, launched = false;
+  for (let i = 0; i < 120; i++) { const e = w.step(); launched ||= e.launches.some(l => l.kind === 'spring'); minVy = Math.min(minVy, w.marble(0)!.vy); }
+  expect(launched).toBe(true); expect(minVy).toBeLessThanOrEqual(-SPRING_SPEED * 0.9);
+});
+it('[REQ-PRT-06] a spring rotated 90° launches sideways', () => {
+  const w = buildWorld(course([force('spring', 2, 10, Math.PI / 2, 's')])); w.addMarble(0, { x: 3, y: 10 }, { x: -5, y: 0 });
+  let maxVx = -Infinity; for (let i = 0; i < 60; i++) { w.step(); maxVx = Math.max(maxVx, w.marble(0)!.vx); }
+  expect(maxVx).toBeGreaterThanOrEqual(SPRING_SPEED * 0.9);
+});
+it('[REQ-PRT-07] a cannon fires an entering marble out of its muzzle, following its rotation', () => {
+  for (const [angle, axis, sign] of [[0, 'vx', 1], [-Math.PI / 2, 'vy', -1]] as const) {
+    const c = force('cannon', 4, 10, angle, 'c'); const w = buildWorld(course([c]));
+    const intake = cannonIntakeCenter(c); w.addMarble(0, { x: intake.x, y: intake.y - 0.6 });
+    let best = 0, launched = false;
+    for (let i = 0; i < 90; i++) { const e = w.step(); launched ||= e.launches.some(l => l.kind === 'cannon'); best = Math.max(best, sign * w.marble(0)![axis]); }
+    expect(launched).toBe(true); expect(best).toBeGreaterThanOrEqual(CANNON_SPEED * 0.9);
+  }
+});
+it('[REQ-PRT-08] a fan pushes marbles inside its range only', () => {
+  const w = buildWorld(course([floor(10), force('fan', 0.6, 9.4, 0, 'f')]));
+  w.addMarble(0, { x: 2, y: 9.68 }); w.addMarble(1, { x: 6.5, y: 9.68 }); run(w, 60);
+  expect(w.marble(0)!.x - 2).toBeGreaterThan(0.3); expect(Math.abs(w.marble(1)!.x - 6.5)).toBeLessThan(0.05);
+});
+it('[REQ-PHY-02][REQ-PRT-08] a fan also pushes free parts', () => {
+  const w = buildWorld(course([floor(10), force('fan', 0.6, 9.4, 0, 'f'), free('circle', 2, 9.7, 0.4, 0.4, 0, [], 'b')])); run(w, 60);
+  expect(w.partPoses().get('b')!.x - 2).toBeGreaterThan(0.2);
+});
+it('[REQ-PHY-02] without force parts a resting marble stays at rest', () => {
+  const w = buildWorld(course([floor(10)])); w.addMarble(0, { x: 4.5, y: 9.68 }); run(w, 120);
+  expect(Math.abs(w.marble(0)!.vx)).toBeLessThan(0.01);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/physics/forces.test.ts` / Expected: FAIL
+- [ ] **Step 3: `forces.ts` を実装し `world.ts` につなぐ**（DES-06 の寸法・速さ・間隔。扇風機は毎ステップ、範囲センサーと交差している dynamic 剛体に `mass × a × FIXED_DT` の力積を与える）
+- [ ] **Step 4: テストが通ることを確認する**（Task 4 のテストも）— Run: `npx vitest run tests/physics` / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(physics): add spring, cannon and fan"`
+
+---
+
+### Task 6: レースシミュレーション
+
+**Traces:** DES-07, REQ-PHY-05, REQ-RAC-01, REQ-RAC-06, REQ-RAC-07, REQ-PRT-09, REQ-PRT-10, REQ-RAC-10, AG-04
+
+**Files:**
+- Create: `src/sim/rng.ts`, `src/sim/raceSim.ts`
+- Test: `tests/sim/raceSim.test.ts`
+
+**Interfaces:**
+- Consumes: `buildWorld`, `PhysicsWorld`, `StepEvents`
+- Produces:
+  - `mulberry32(seed: number): () => number`
+  - `spawnPositions(start: Pose, rng: () => number): Vec2[]`（8点。i 番目は `x = start.x + (i − 3.5) × 0.6 + j`, `y = start.y + j'`、j は `(rng() × 2 − 1) × SPAWN_JITTER`）
+  - `type MarbleStatus = 'running' | 'finished' | 'out' | 'unranked'`
+  - `interface MarbleView { index: number; color: string; x: number; y: number; angle: number; status: MarbleStatus; rank: number | null }`
+  - `type RaceEvent = { type: 'finish'; marble: number; rank: number } | { type: 'out'; marble: number; reason: 'fell' | 'stuck' } | { type: 'hit'; marble: number; speed: number } | { type: 'launch'; partId: string; kind: 'spring' | 'cannon' }`
+  - `interface RaceResultEntry { marble: number; color: string; status: 'finished' | 'out' | 'unranked'; rank: number | null }`
+  - `class RaceSim { constructor(course: Course, opts?: { rng?: () => number }); readonly time: number; step(): RaceEvent[]; marbles(): MarbleView[]; partPoses(): Map<string, Pose>; isOver(): boolean; end(): RaceResultEntry[]; result(): RaceResultEntry[]; dispose(): void }`（`result()` は finished を順位順 → unranked → out の順）
+
+- [ ] **Step 1: 失敗するテストを書く**（`steps(sim, n)` は n 回 step してイベントを連結するヘルパー。`stuckCourse = course([floor(3)], { goal: { x: 4.5, y: 30 } })`）
+
+```ts
+it('[REQ-RAC-01] spawns eight marbles with distinct colors', () => {
+  const s = new RaceSim(createCourse(1), { rng: mulberry32(1) });
+  expect(s.marbles()).toHaveLength(8); expect(new Set(s.marbles().map(m => m.color)).size).toBe(8);
+});
+it('[REQ-PRT-09][REQ-PHY-05] the spawn row is centred on the start with ±0.01u jitter', () => {
+  const start = { x: 4.5, y: 2, angle: 0 }; const a = spawnPositions(start, mulberry32(1));
+  a.forEach((p, i) => { expect(Math.abs(p.x - (4.5 + (i - 3.5) * 0.6))).toBeLessThanOrEqual(0.01); expect(Math.abs(p.y - 2)).toBeLessThanOrEqual(0.01); });
+  expect(spawnPositions(start, mulberry32(2))).not.toEqual(a);
+});
+it('[REQ-PHY-05] the same seed gives an identical race', () => {
+  const c = course([fixed('rect', 4.5, 8, 6, 0.2, 0.3), fixed('circle', 3, 14, 0.8, 0.8)]);
+  const a = new RaceSim(c, { rng: mulberry32(42) }), b = new RaceSim(c, { rng: mulberry32(42) });
+  steps(a, 600); steps(b, 600); expect(a.marbles()).toEqual(b.marbles());
+});
+it('[REQ-PRT-10] marbles that touch the goal finish with unique ranks; [AG-04] the race is then over', () => {
+  const s = new RaceSim(course([], { goal: { x: 4.5, y: 8 }, goalSize: { w: 9, h: 0.6 } }), { rng: mulberry32(3) });
+  const ev = steps(s, 240);
+  expect(ev.filter(e => e.type === 'finish')).toHaveLength(8);
+  expect(s.marbles().map(m => m.rank).sort((x, y) => x! - y!)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]); expect(s.isOver()).toBe(true);
+});
+it('[REQ-RAC-06] a marble that falls below the bottom is out (fell)', () => {
+  const s = new RaceSim(course([], { height: 18, goal: { x: 8.5, y: 16 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(4) }); steps(s, 240);
+  expect(s.marbles().every(m => m.status === 'out')).toBe(true); expect(s.isOver()).toBe(true);
+});
+it('[REQ-RAC-06] a marble that stays still for 10 s is out (stuck)', () => {
+  const s = new RaceSim(stuckCourse, { rng: mulberry32(5) });
+  steps(s, Math.round(9.5 / FIXED_DT)); expect(s.marbles().every(m => m.status === 'running')).toBe(true);
+  const ev = steps(s, Math.round(1.5 / FIXED_DT));
+  expect(s.marbles().every(m => m.status === 'out')).toBe(true); expect(ev.filter(e => e.type === 'out' && e.reason === 'stuck')).toHaveLength(8);
+});
+it('[REQ-RAC-07][AG-04] end() marks running marbles unranked and ends the race', () => {
+  const s = new RaceSim(stuckCourse, { rng: mulberry32(6) }); steps(s, 60);
+  const r = s.end(); expect(r.every(e => e.status === 'unranked' && e.rank === null)).toBe(true); expect(s.isOver()).toBe(true);
+});
+it('[REQ-RAC-10] hit events are forwarded', () => {
+  const s = new RaceSim(stuckCourse, { rng: mulberry32(7) }); expect(steps(s, 120).some(e => e.type === 'hit')).toBe(true);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/sim/raceSim.test.ts` / Expected: FAIL
+- [ ] **Step 3: `rng.ts` と `raceSim.ts` を実装する**（DES-07。停止判定は `hypot(vx, vy) < STUCK_SPEED` の累積時間。ゴール・失格したマーブルは `removeMarble`。running が 0 になったら `isOver()`）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(sim): add race simulation with goal, out and end rules"`
+
+---
+
+### Task 7: ゴースト
+
+**Traces:** DES-08, REQ-EDT-08, AG-02, REQ-ENV-04
+
+**Files:**
+- Create: `src/sim/ghosts.ts`
+- Test: `tests/sim/ghosts.test.ts`
+
+**Interfaces:**
+- Consumes: `buildWorld`
+- Produces: `interface Ghost { partId: string; pose: Pose | null }`、`computeGhosts(course: Course): Ghost[]`（動く自由部品だけ。null はコース外へ落ちて消える）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+it('[REQ-EDT-08] an upright domino on a floor has no ghost', () => {
+  expect(computeGhosts(course([floor(10), domino(4.5, 10, 0, 'd')]))).toEqual([]);
+});
+it('[REQ-EDT-08][AG-02] a domino tilted 20° gets a ghost lying down', () => {
+  const g = computeGhosts(course([floor(10), domino(4.5, 10, (20 * Math.PI) / 180, 'd')]));
+  expect(g).toHaveLength(1); expect(g[0].partId).toBe('d'); expect(Math.abs(g[0].pose!.angle)).toBeGreaterThan(1.2);
+});
+it('[REQ-EDT-08] a free part in mid-air gets a ghost resting lower', () => {
+  const g = computeGhosts(course([floor(10), free('rect', 4.5, 5, 1, 0.2, 0, [], 'm')]));
+  expect(g[0].pose!.y).toBeGreaterThan(9.5);
+});
+it('[REQ-EDT-08] a free part that falls out of the course has a null ghost', () => {
+  expect(computeGhosts(course([free('rect', 4.5, 30, 1, 0.2, 0, [], 'm')]))).toEqual([{ partId: 'm', pose: null }]);
+});
+it('[REQ-EDT-08] fixed and force parts never get ghosts', () => {
+  expect(computeGhosts(course([fixed('rect', 4.5, 5, 1, 0.2), force('fan', 2, 5)]))).toEqual([]);
+});
+it('[REQ-ENV-04] 150 parts are evaluated within 200 ms', () => {
+  const parts: Part[] = [];
+  for (let i = 0; i < 15; i++) { parts.push(floor(5 + i * 2.2, `f${i}`)); for (let k = 0; k < 9; k++) parts.push(domino(0.5 + k, 5 + i * 2.2, 0, `d${i}-${k}`)); }
+  const t = performance.now(); computeGhosts(course(parts, { height: 40 })); expect(performance.now() - t).toBeLessThan(200);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/sim/ghosts.test.ts` / Expected: FAIL
+- [ ] **Step 3: `computeGhosts` を実装する**（`GHOST_SECONDS / FIXED_DT` ステップ、閾値 `GHOST_POS_EPS`・`GHOST_ANGLE_EPS`、角度差は −π..π に正規化して比べる）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(sim): preview parts that will move (ghosts)"`
+
+---
+
+### Task 8: 吸着と配置検証
+
+**Traces:** DES-09, REQ-EDT-06, REQ-EDT-07, REQ-PRT-04, REQ-CRS-03
+
+**Files:**
+- Create: `src/physics/query.ts`, `src/editor/placement.ts`
+- Test: `tests/editor/placement.test.ts`
+
+**Interfaces:**
+- Consumes: `colliderSpec`, `partAabb`, `topmostPartAt`, `worldToLocal`, `isFree`
+- Produces（`query.ts`）: `interface QueryWorld { castDown(part: Part, maxDistance: number): number | null; intersects(part: Part, filter: (other: Part) => boolean): boolean; dispose(): void }`、`buildQueryWorld(parts: Part[]): QueryWorld`（スタート・ゴールも矩形として含む）
+- Produces（`placement.ts`）:
+  - `type PlaceResult = { ok: true; part: Part } | { ok: false; reason: 'overlap' }`
+  - `placePart(course: Course, candidate: Part): PlaceResult`（candidate と同じ id の既存部品は判定から除く）
+  - `type NailResult = { ok: true; partId: string; local: Vec2 } | { ok: false; reason: 'no-free-part' }`
+  - `placeNail(course: Course, point: Vec2): NailResult`
+
+- [ ] **Step 1: 失敗するテストを書く**（`deg = (d: number) => (d * Math.PI) / 180`。床 `floor(10)` の上面は y=9.9）
+
+```ts
+it('[REQ-EDT-06] a free part within 5° of vertical or horizontal is straightened', () => {
+  const c = course([]);
+  expect((placePart(c, free('rect', 4.5, 5, 0.15, 1.2, deg(4))) as any).part.angle).toBe(0);
+  expect((placePart(c, free('rect', 4.5, 5, 0.15, 1.2, deg(92))) as any).part.angle).toBeCloseTo(Math.PI / 2);
+  expect((placePart(c, free('rect', 4.5, 5, 0.15, 1.2, deg(6))) as any).part.angle).toBeCloseTo(deg(6));
+});
+it('[REQ-EDT-06] fixed parts are not straightened', () => {
+  expect((placePart(course([]), fixed('rect', 4.5, 5, 2, 0.2, deg(4))) as any).part.angle).toBeCloseTo(deg(4));
+});
+it('[REQ-EDT-06] a free part released 0.2u above a floor lands on it', () => {
+  const r = placePart(course([floor(10)]), free('rect', 4.5, 9.1, 0.15, 1.2)); // 底 9.7
+  expect(r.ok).toBe(true); expect((r as any).part.y).toBeCloseTo(9.9 - 0.6 - 0.002, 3);
+});
+it('[REQ-EDT-06] a free part slightly sunk into a floor is lifted onto it', () => {
+  const r = placePart(course([floor(10)]), free('rect', 4.5, 9.35, 0.15, 1.2)); // 底 9.95
+  expect(r.ok).toBe(true); expect((r as any).part.y).toBeCloseTo(9.298, 2);
+});
+it('[REQ-EDT-06] a free part far above everything stays where it was released', () => {
+  expect((placePart(course([floor(10)]), free('rect', 4.5, 5, 1, 0.2)) as any).part.y).toBe(5);
+});
+it('[REQ-EDT-07] a free part overlapping a fixed part is rejected', () => {
+  expect(placePart(course([floor(10)]), free('rect', 4.5, 10, 1, 0.5))).toEqual({ ok: false, reason: 'overlap' });
+});
+it('[REQ-EDT-07] fixed parts may overlap each other, including force parts and markers', () => {
+  const c = course([fixed('rect', 4.5, 10, 4, 0.2, deg(30))]);
+  expect(placePart(c, fixed('rect', 4.5, 10, 4, 0.2, deg(-30))).ok).toBe(true);
+  expect(placePart(c, force('spring', 4.5, 10)).ok).toBe(true);
+});
+it('[REQ-EDT-07] a fixed part dropped onto a free part is rejected', () => {
+  expect(placePart(course([free('rect', 4.5, 5, 1, 1, 0, [], 'm')]), fixed('rect', 4.5, 5, 2, 0.2)).ok).toBe(false);
+});
+it('[REQ-EDT-07] moving a part ignores its own previous position', () => {
+  const m = free('rect', 4.5, 5, 1, 1, 0, [], 'm');
+  expect(placePart(course([m]), { ...m, x: 4.7 }).ok).toBe(true);
+});
+it('[REQ-CRS-03] parts are kept inside the course bounds', () => {
+  const c = course([]);
+  const a = partAabb((placePart(c, free('rect', 8.8, 5, 2, 0.2)) as any).part); expect(a.maxX).toBeLessThanOrEqual(9 + 1e-9);
+  const b = partAabb((placePart(c, fixed('rect', 4.5, -3, 2, 0.2)) as any).part); expect(b.minY).toBeGreaterThanOrEqual(-1e-9);
+});
+it('[REQ-PRT-04] a nail lands on the topmost free part under the point', () => {
+  const c = course([fixed('rect', 4.5, 5, 4, 1, 0, 'f'), free('rect', 4.5, 8, 3, 0.2, 0, [], 'm')]);
+  expect(placeNail(c, { x: 5.5, y: 8 })).toEqual({ ok: true, partId: 'm', local: { x: 1, y: 0 } });
+  expect(placeNail(c, { x: 4.5, y: 5 })).toEqual({ ok: false, reason: 'no-free-part' });
+  expect(placeNail(c, { x: 1, y: 20 })).toEqual({ ok: false, reason: 'no-free-part' });
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/editor/placement.test.ts` / Expected: FAIL
+- [ ] **Step 3: `query.ts` と `placement.ts` を実装する**（DES-09 の手順 1〜4 の順。下方向の投射と交差は Rapier の shape cast / intersection クエリを使う）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(editor): snap and validate part placement"`
+
+---
+
+### Task 9: 編集ストア
+
+**Traces:** DES-10, REQ-EDT-04, REQ-EDT-05, REQ-EDT-08, REQ-PRT-01, REQ-PRT-09, REQ-PRT-10, REQ-CRS-02, REQ-CRS-04
+
+**Files:**
+- Create: `src/editor/store.ts`
+- Test: `tests/editor/store.test.ts`
+
+**Interfaces:**
+- Consumes: `placePart`, `placeNail`, `computeGhosts`, `extendCourse`, `findPart`
+- Produces:
+  - `type Selection = { kind: 'part'; partId: string } | { kind: 'nail'; partId: string; index: number }`
+  - `type EditCommand = { type: 'add'; part: Part } | { type: 'update'; part: Part } | { type: 'delete'; partId: string } | { type: 'addNail'; point: Vec2 } | { type: 'moveNail'; partId: string; index: number; point: Vec2 } | { type: 'deleteNail'; partId: string; index: number } | { type: 'extend' }`
+  - `type ApplyResult = { ok: true } | { ok: false; reason: 'overlap' | 'protected' | 'no-free-part' | 'max-height' | 'not-found' | 'mobility-change' }`
+  - `class EditorStore { constructor(course: Course, deps: { onSave(course: Course): void }); readonly course: Course; readonly ghosts: Ghost[]; selection: Selection | null; apply(cmd: EditCommand): ApplyResult; undo(): boolean; canUndo(): boolean; subscribe(listener: () => void): () => void }`（コンストラクタでもゴーストを計算する）
+
+- [ ] **Step 1: 失敗するテストを書く**（`mk = () => { const saves: Course[] = []; return { store: new EditorStore(course([floor(10)]), { onSave: c => saves.push(c) }), saves }; }`）
+
+```ts
+it('[REQ-CRS-04] a successful command requests a save with the new course', () => {
+  const { store, saves } = mk(); expect(store.apply({ type: 'add', part: free('rect', 4.5, 5, 1, 0.2, 0, [], 'm') })).toEqual({ ok: true });
+  expect(saves.at(-1)!.parts.some(p => p.id === 'm')).toBe(true);
+});
+it('[REQ-EDT-04] undo restores the previous course and keeps at most 50 steps', () => {
+  const { store } = mk(); expect(store.canUndo()).toBe(false);
+  store.apply({ type: 'add', part: free('rect', 4.5, 5, 1, 0.2, 0, [], 'm') }); expect(store.undo()).toBe(true);
+  expect(store.course.parts.some(p => p.id === 'm')).toBe(false);
+  for (let i = 0; i < 51; i++) store.apply({ type: 'add', part: fixed('rect', 4.5, 20 + i * 0.5, 1, 0.2, 0, `f${i}`) });
+  let n = 0; while (store.undo()) n++; expect(n).toBe(50);
+});
+it('[REQ-PRT-01] update cannot change mobility', () => {
+  const { store } = mk(); store.apply({ type: 'add', part: free('rect', 4.5, 5, 1, 0.2, 0, [], 'm') });
+  const m = findPart(store.course, 'm') as ShapePart;
+  expect(store.apply({ type: 'update', part: { ...m, mobility: 'fixed' } })).toEqual({ ok: false, reason: 'mobility-change' });
+});
+it('[REQ-PRT-09][REQ-PRT-10] start and goal can move but cannot be deleted, resized or rotated', () => {
+  const { store } = mk(); const s = store.course.parts.find(p => p.kind === 'start')!;
+  expect(store.apply({ type: 'delete', partId: s.id })).toEqual({ ok: false, reason: 'protected' });
+  store.apply({ type: 'update', part: { ...s, x: 3, w: 1, angle: 1 } });
+  expect(findPart(store.course, s.id)).toMatchObject({ x: 3, w: s.w, angle: 0 });
+});
+it('[REQ-CRS-02] extend grows the course until the limit', () => {
+  const { store } = mk(); let r: ApplyResult = { ok: true }; let n = 0;
+  while (r.ok) { r = store.apply({ type: 'extend' }); n++; }
+  expect(r).toEqual({ ok: false, reason: 'max-height' }); expect(store.course.height).toBe(360);
+});
+it('[REQ-EDT-08] ghosts are recomputed after each command', () => {
+  const { store } = mk(); expect(store.ghosts).toEqual([]);
+  store.apply({ type: 'add', part: domino(4.5, 10, (20 * Math.PI) / 180, 'd') }); expect(store.ghosts.map(g => g.partId)).toEqual(['d']);
+});
+it('[REQ-EDT-05] recomputing ghosts never moves parts in the course', () => {
+  const { store } = mk(); store.apply({ type: 'add', part: domino(4.5, 10, (20 * Math.PI) / 180, 'd') });
+  const placed = findPart(store.course, 'd'); store.apply({ type: 'extend' });
+  expect(findPart(store.course, 'd')).toEqual(placed); expect(store.ghosts).toHaveLength(1);
+});
+it('a rejected command changes nothing and saves nothing', () => {
+  const { store, saves } = mk(); const before = store.course;
+  expect(store.apply({ type: 'add', part: free('rect', 4.5, 10, 1, 0.5) }).ok).toBe(false);
+  expect(store.course).toBe(before); expect(saves).toHaveLength(0); expect(store.canUndo()).toBe(false);
+});
+it('nails can be added, moved and deleted; deleting a selected part clears the selection', () => {
+  const { store } = mk(); store.apply({ type: 'add', part: free('rect', 4.5, 5, 3, 0.2, 0, [], 'm') });
+  expect(store.apply({ type: 'addNail', point: { x: 5, y: 5 } })).toEqual({ ok: true });
+  expect((findPart(store.course, 'm') as ShapePart).nails).toEqual([{ x: 0.5, y: 0 }]);
+  expect(store.apply({ type: 'moveNail', partId: 'm', index: 0, point: { x: 4, y: 5 } })).toEqual({ ok: true });
+  expect(store.apply({ type: 'deleteNail', partId: 'm', index: 0 })).toEqual({ ok: true });
+  store.selection = { kind: 'part', partId: 'm' }; store.apply({ type: 'delete', partId: 'm' }); expect(store.selection).toBeNull();
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/editor/store.test.ts` / Expected: FAIL
+- [ ] **Step 3: `EditorStore` を実装する**（DES-10。moveNail は移動先が同じ部品の内側でなければ `no-free-part`）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(editor): add editor store with commands and undo"`
+
+---
+
+### Task 10: 描画
+
+**Traces:** DES-15, REQ-CRS-01, REQ-PRT-02, REQ-PRT-03, REQ-EDT-03, REQ-EDT-08
+
+**Files:**
+- Create: `src/render/view.ts`, `src/render/handles.ts`, `src/render/textures.ts`, `src/render/renderer.ts`
+- Test: `tests/render/view.test.ts`
+
+**Interfaces:**
+- Consumes: geometry, `Ghost`, `Selection`
+- Produces（`view.ts`）: `interface Viewport { width: number; height: number }`（CSS px）、`interface CameraView { cx: number; cy: number; zoom: number }`、`baseScale(vp: Viewport, courseWidth: number): number`、`worldToScreen(p: Vec2, view: CameraView, vp: Viewport, courseWidth: number): Vec2`、`screenToWorld(p: Vec2, view: CameraView, vp: Viewport, courseWidth: number): Vec2`、`clampView(view: CameraView, vp: Viewport, course: { width: number; height: number }, zoomRange: readonly [number, number]): CameraView`、`visibleHeight(vp: Viewport, courseWidth: number, zoom: number): number`
+- Produces（`handles.ts`）: `type HandleId = 'nw' | 'ne' | 'sw' | 'se' | 'rotate' | 'trash'`、`handlePositions(part: Part, view: CameraView, vp: Viewport, courseWidth: number): Record<HandleId, Vec2>`（画面座標。四すみは選択枠（部品の外形を各辺 4px 広げた矩形）の角、rotate は上辺中央からローカル上向きに 36px、trash は ne から右上へ 28px）
+- Produces（`renderer.ts`）: `interface MarbleDraw { x: number; y: number; angle: number; color: string }`、`interface Scene { course: Course; poses?: Map<string, Pose>; removed?: Set<string>; marbles?: MarbleDraw[]; ghosts?: Ghost[]; selection?: Selection | null; preview?: { part: Part; rejected: boolean } | null; showSpawn?: boolean }`、`class Renderer { constructor(canvas: HTMLCanvasElement); resize(vp: Viewport, dpr: number): void; draw(scene: Scene, view: CameraView): void }`、`renderThumbnail(course: Course, width: number, height: number): string`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+const vp = { width: 390, height: 700 };
+it('[REQ-CRS-01] at zoom 1 the course width exactly fills the screen width', () => {
+  const v = { cx: 4.5, cy: 10, zoom: 1 };
+  expect(worldToScreen({ x: 0, y: 10 }, v, vp, 9).x).toBeCloseTo(0); expect(worldToScreen({ x: 9, y: 10 }, v, vp, 9).x).toBeCloseTo(390);
+});
+it('screenToWorld inverts worldToScreen', () => {
+  const v = { cx: 3, cy: 20, zoom: 1.7 }; const s = worldToScreen({ x: 2, y: 25 }, v, vp, 9); const w = screenToWorld(s, v, vp, 9);
+  expect(w.x).toBeCloseTo(2); expect(w.y).toBeCloseTo(25);
+});
+it('[REQ-CRS-01] clampView keeps the view inside the course and the zoom in range', () => {
+  const v = clampView({ cx: 20, cy: -50, zoom: 9 }, vp, { width: 9, height: 90 }, [0.5, 2]);
+  expect(v.zoom).toBe(2); expect(v.cy).toBeCloseTo(visibleHeight(vp, 9, 2) / 2); expect(v.cx).toBeLessThanOrEqual(9);
+  expect(clampView({ cx: 1, cy: 10, zoom: 1 }, vp, { width: 9, height: 90 }, [0.5, 2]).cx).toBe(4.5);
+});
+it('[REQ-EDT-03] the rotate handle sits 36px above the top centre and the trash beyond the top-right corner', () => {
+  const h = handlePositions(fixed('rect', 4.5, 10, 2, 0.4), { cx: 4.5, cy: 10, zoom: 1 }, vp, 9);
+  const top = worldToScreen({ x: 4.5, y: 9.8 }, { cx: 4.5, cy: 10, zoom: 1 }, vp, 9);
+  expect(h.rotate.x).toBeCloseTo(top.x); expect(top.y - 4 - h.rotate.y).toBeCloseTo(36);
+  expect(h.trash.x).toBeGreaterThan(h.ne.x); expect(h.trash.y).toBeLessThan(h.ne.y);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/render/view.test.ts` / Expected: FAIL
+- [ ] **Step 3: `view.ts` と `handles.ts` を実装する** — zoom ≤ 1 のときは cx = 4.5 に固定（横スクロールなし）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `textures.ts` と `renderer.ts` を実装する**（DES-15。見た目は `.superpowers/brainstorm/1143-1797040955/content/editor-layout.html` の A に合わせる。単体テストは置かず、Task 15・16 の画面確認で見る）
+- [ ] **Step 6: 型チェック** — Run: `npx tsc --noEmit` / Expected: エラーなし
+- [ ] **Step 7: `npm run trace` → コミット** — `git commit -m "feat(render): add view transforms, handles and canvas renderer"`
+
+---
+
+### Task 11: レースカメラ
+
+**Traces:** DES-13, REQ-RAC-02, REQ-RAC-03, REQ-RAC-04, AG-04
+
+**Files:**
+- Create: `src/race/camera.ts`
+- Test: `tests/race/camera.test.ts`
+
+**Interfaces:**
+- Consumes: `Viewport`, `CameraView`, `visibleHeight`, `clampView`
+- Produces: `interface CameraFrame { marbles: { x: number; y: number; active: boolean }[]; goal: Vec2; firstFinishSeen: boolean }`、`class RaceCamera { constructor(vp: Viewport, course: { width: number; height: number }, initial: CameraView); readonly mode: 'auto' | 'goal' | 'manual'; readonly view: CameraView; target(frame: CameraFrame): CameraView; update(dt: number, frame: CameraFrame): CameraView; manualPan(dxPx: number, dyPx: number): void; manualPinch(scale: number, centerPx: Vec2): void }`
+
+- [ ] **Step 1: 失敗するテストを書く**（vp 390×700、コース 9×90。`ms = (ys: number[], active = true) => ys.map(y => ({ x: 4.5, y, active }))`、`f = (marbles, firstFinishSeen = false) => ({ marbles, goal: { x: 4.5, y: 88 }, firstFinishSeen })`）
+
+```ts
+it('[REQ-RAC-02] frames every active marble', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  const t = cam.target(f(ms([10, 30]))); const half = visibleHeight(vp, 9, t.zoom) / 2;
+  expect(t.cy - half).toBeLessThanOrEqual(10); expect(t.cy + half).toBeGreaterThanOrEqual(30); expect(t.zoom).toBeLessThan(1);
+});
+it('[REQ-RAC-02] finished or out marbles are ignored', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  expect(cam.target(f([...ms([12, 14]), ...ms([80], false)])).cy).toBeCloseTo(13, 0);
+});
+it('[REQ-RAC-02] when the marbles spread too far it frames the largest cluster', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  const t = cam.target(f(ms([19, 20, 21, 22, 23, 70, 71, 72]))); expect(t.zoom).toBe(0.5); expect(t.cy).toBeGreaterThan(15); expect(t.cy).toBeLessThan(28);
+  expect(cam.target(f(ms([20, 21, 22, 23, 70, 71, 72, 73]))).cy).toBeGreaterThan(60); // 同数なら先へ進んだ側
+});
+it('[REQ-RAC-03] holds on the goal for 2 s after the first finish', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  cam.update(1, f(ms([40]), true)); expect(cam.mode).toBe('goal');
+  expect(cam.target(f(ms([40]), true)).cy).toBeCloseTo(clampView({ cx: 4.5, cy: 88, zoom: 1 }, vp, { width: 9, height: 90 }, RACE_ZOOM).cy, 3);
+  cam.update(1.1, f(ms([40]), true)); expect(cam.mode).toBe('auto');
+});
+it('[REQ-RAC-04][AG-04] a manual pan takes over and auto returns after 3 s without touch', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  cam.manualPan(0, -100); expect(cam.mode).toBe('manual');
+  cam.update(2.9, f(ms([40]))); expect(cam.mode).toBe('manual'); cam.update(0.2, f(ms([40]))); expect(cam.mode).toBe('auto');
+});
+it('update eases toward the target instead of jumping', () => {
+  const cam = new RaceCamera(vp, { width: 9, height: 90 }, { cx: 4.5, cy: 8, zoom: 1 });
+  const v = cam.update(1 / 60, f(ms([60]))); expect(v.cy).toBeGreaterThan(8); expect(v.cy).toBeLessThan(cam.target(f(ms([60]))).cy);
+});
+```
+
+ゴールを映している間の目標は「ゴール中心・zoom 1」を `clampView` に通したもの。
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/race/camera.test.ts` / Expected: FAIL
+- [ ] **Step 3: `RaceCamera` を実装する**（DES-13。目標はすべて `clampView(..., RACE_ZOOM)` を通す。なめらかさは `1 − exp(−CAMERA_SMOOTHING·dt)`）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(race): add race camera"`
+
+---
+
+### Task 12: 保存
+
+**Traces:** DES-17, REQ-CRS-04, REQ-TEC-02, REQ-TEC-03, REQ-TEC-08
+
+**Files:**
+- Create: `src/storage/repository.ts`, `src/storage/autosave.ts`
+- Test: `tests/storage/repository.test.ts`, `tests/storage/autosave.test.ts`
+
+**Interfaces:**
+- Consumes: `parseCourse`
+- Produces:
+  - `interface CourseListItem { id: string; seq: number; updatedAt: number; thumbnail: string | null }`
+  - `interface CourseRepository { list(): Promise<CourseListItem[]>; get(id: string): Promise<Course | null>; put(course: Course, thumbnail?: string): Promise<void>; remove(id: string): Promise<void>; nextSeq(): Promise<number> }`
+  - `class IdbCourseRepository implements CourseRepository { constructor(dbName?: string) }`（既定 `'marblerun'`、ストア `'kv'`、キー `course:<id>` / `thumb:<id>`）
+  - `class Autosaver { constructor(repo: CourseRepository, makeThumbnail: (c: Course) => string | undefined, delayMs?: number); schedule(course: Course): void; flush(): Promise<void> }`
+
+- [ ] **Step 1: 失敗するテストを書く**（repository は `import 'fake-indexeddb/auto'`、テストごとに別の dbName。autosave は `vi.useFakeTimers()` と呼び出しを記録する偽リポジトリ）
+
+```ts
+it('[REQ-CRS-04] stores several courses and lists them newest first with thumbnails', async () => {
+  const r = new IdbCourseRepository(dbName());
+  await r.put(createCourse(1, { id: 'a', now: 1 }), 'data:a'); await r.put(createCourse(2, { id: 'b', now: 2 }));
+  expect(await r.list()).toEqual([{ id: 'b', seq: 2, updatedAt: 2, thumbnail: null }, { id: 'a', seq: 1, updatedAt: 1, thumbnail: 'data:a' }]);
+  expect(await r.nextSeq()).toBe(3);
+});
+it('[REQ-TEC-02] data survives a new repository instance', async () => {
+  const name = dbName(); await new IdbCourseRepository(name).put(createCourse(1, { id: 'a' }));
+  expect((await new IdbCourseRepository(name).get('a'))!.id).toBe('a');
+});
+it('[REQ-TEC-08] corrupted entries are skipped instead of breaking the list', async () => {
+  const name = dbName(); const r = new IdbCourseRepository(name); await r.put(createCourse(1, { id: 'a' }));
+  await set('course:x', { broken: true }, createStore(name, 'kv'));
+  expect((await r.list()).map(i => i.id)).toEqual(['a']); expect(await r.get('x')).toBeNull();
+});
+it('remove deletes the course and its thumbnail; an empty repository starts at seq 1', async () => {
+  const r = new IdbCourseRepository(dbName()); expect(await r.nextSeq()).toBe(1);
+  await r.put(createCourse(1, { id: 'a' }), 'data:a'); await r.remove('a'); expect(await r.list()).toEqual([]);
+});
+// tests/storage/autosave.test.ts
+it('[REQ-CRS-04] autosave batches changes made within 500 ms into one save of the latest course', async () => {
+  const repo = fakeRepo(); const s = new Autosaver(repo, () => 'thumb', 500);
+  s.schedule(c1); s.schedule(c2); s.schedule(c3); await vi.advanceTimersByTimeAsync(499); expect(repo.puts).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1); expect(repo.puts).toEqual([[c3, 'thumb']]);
+});
+it('[REQ-TEC-02] flush saves the pending course immediately (used when the app is hidden)', async () => {
+  const repo = fakeRepo(); const s = new Autosaver(repo, () => undefined, 500);
+  s.schedule(c1); await s.flush(); expect(repo.puts).toEqual([[c1, undefined]]); await vi.advanceTimersByTimeAsync(600); expect(repo.puts).toHaveLength(1);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/storage` / Expected: FAIL
+- [ ] **Step 3: `repository.ts` と `autosave.ts` を実装する**（`list` は `entries()` から `course:` を `parseCourse` に通し、失敗は捨てる）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(storage): add IndexedDB repository and autosave"`
+
+---
+
+### Task 13: アプリの骨組み・コース一覧・文言
+
+**Traces:** DES-01, DES-12, REQ-ENV-01, REQ-ENV-02, REQ-CRS-04
+
+**Files:**
+- Create: `src/app/router.ts`, `src/app/copy.ts`, `src/app/listScreen.ts`, `src/app/editorScreen.ts`（仮: 上部バーの ＜ だけ。Task 15 で置き換える）, `src/app/style.css`, `src/app/debug.ts`, `playwright.config.ts`
+- Modify: `src/app/main.ts`, `index.html`
+- Test: `tests/app/copy.test.ts`, `e2e/list.spec.ts`
+
+**Interfaces:**
+- Consumes: `IdbCourseRepository`, `Autosaver`, `createCourse`, `initPhysics`, `renderThumbnail`
+- Produces:
+  - `COPY`（Global Constraints の値。`as const`）
+  - `type Route = { name: 'list' } | { name: 'editor'; courseId: string } | { name: 'race'; courseId: string }`（URL ハッシュ `#/`, `#/edit/<id>`, `#/race/<id>`）
+  - `interface Screen { mount(root: HTMLElement): void; unmount(): void }`
+  - `interface AppContext { repo: CourseRepository; autosaver: Autosaver }`（Task 17 で `sound` を足す）
+  - `class Router { constructor(root: HTMLElement, ctx: AppContext, factories: { list(ctx: AppContext, r: Router): Screen; editor(ctx: AppContext, r: Router, courseId: string): Screen; race(ctx: AppContext, r: Router, courseId: string): Screen }); go(route: Route): void; start(): void }`
+  - `createListScreen(ctx: AppContext, router: Router): Screen`
+  - `setDebug(key: string, value: unknown): void`（`import.meta.env.MODE === 'e2e'` のときだけ `window.__mr[key] = value`）。`main.ts` で `setDebug('ctx', ctx)`（E2E がコースを直接 `ctx.repo` に入れるため）
+- E2E の約束: 一覧のカードは `data-testid="course-card"`、新規ボタンは `role=button name=COPY.newCourse`、削除ボタンは `aria-label=COPY.delete`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/copy.test.ts
+it('[REQ-ENV-01] every UI string is hiragana only', () => {
+  for (const s of Object.values(COPY)) expect(s).toMatch(/^[ぁ-ゟー　 ？！、。]+$/u);
+});
+// e2e/list.spec.ts（beforeEach: page.goto('./') → IndexedDB を消して再読込）
+test('[REQ-CRS-04] a new course opens and then appears in the list with its number', async ({ page }) => {
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await expect(page).toHaveURL(/#\/edit\//); await page.getByRole('button', { name: 'もどる' }).click();
+  await expect(page.getByTestId('course-card')).toHaveCount(1); await expect(page.getByTestId('course-card')).toContainText('1');
+});
+test('[REQ-CRS-04] deleting a course asks for confirmation first', async ({ page }) => {
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click(); await page.getByRole('button', { name: 'もどる' }).click();
+  await page.getByRole('button', { name: 'けす' }).first().click(); await expect(page.getByText('けしても いい？')).toBeVisible();
+  await page.getByRole('button', { name: 'やめる' }).click(); await expect(page.getByTestId('course-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'けす' }).first().click(); await page.getByRole('dialog').getByRole('button', { name: 'けす' }).click();
+  await expect(page.getByTestId('course-card')).toHaveCount(0);
+});
+test('[REQ-ENV-02] landscape shows the rotate overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); await expect(page.getByText('たてに してね')).toBeVisible();
+});
+```
+
+- [ ] **Step 2: `playwright.config.ts` を書く**
+
+projects: `{ name: 'iphone', use: { ...devices['iPhone 14 Pro'] } }`, `{ name: 'android', use: { ...devices['Pixel 7'] } }`。`webServer: { command: 'npm run build:e2e && npx vite preview --mode e2e --port 4173 --strictPort', url: 'http://localhost:4173/marblerun-factory/', reuseExistingServer: true }`。`use.baseURL = 'http://localhost:4173/marblerun-factory/'`。初回は `npx playwright install webkit chromium`。
+
+- [ ] **Step 3: 失敗を確認する** — Run: `npx vitest run tests/app/copy.test.ts && npx playwright test e2e/list.spec.ts` / Expected: FAIL
+- [ ] **Step 4: 骨組みを実装する**
+
+`main.ts`: `await initPhysics()` → ctx 作成 → `Router.start()`。`visibilitychange` で hidden になったら `ctx.autosaver.flush()`（Review Focus）。`style.css`: 全画面、`touch-action: none`、`overscroll-behavior: none`、`user-select: none`、`env(safe-area-inset-*)`、`@media (orientation: landscape)` で `.rotate-overlay` を表示。`index.html`: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">`。削除確認は `role="dialog"`。
+
+- [ ] **Step 5: テストが通ることを確認する** — 同じコマンド / Expected: PASS（iphone・android 両 project）
+- [ ] **Step 6: `npm run trace` → コミット** — `git commit -m "feat(app): add router, course list and hiragana copy"`
+
+---
+
+### Task 14: ジェスチャ認識と当たり判定
+
+**Traces:** DES-11, REQ-EDT-03, AG-01
+
+**Files:**
+- Create: `src/editor/gestures.ts`
+- Test: `tests/editor/gestures.test.ts`
+
+**Interfaces:**
+- Consumes: `handlePositions`, `pointInPart`, `worldToScreen`, `screenToWorld`, `baseScale`
+- Produces:
+  - `type HitTarget = { kind: 'handle'; handle: HandleId; partId: string } | { kind: 'nail'; partId: string; index: number } | { kind: 'part'; partId: string } | { kind: 'empty' }`
+  - `interface PointerSample { type: 'down' | 'move' | 'up' | 'cancel'; id: number; x: number; y: number }`（canvas の CSS px）
+  - `type GestureIntent = { type: 'tap'; target: HitTarget } | { type: 'dragStart' | 'dragMove' | 'dragEnd'; target: HitTarget; x: number; y: number } | { type: 'dragCancel'; target: HitTarget } | { type: 'pinch'; scale: number; cx: number; cy: number; dx: number; dy: number }`（pinch の値は前回の pinch からの増分）
+  - `class GestureRecognizer { constructor(hitTest: (x: number, y: number) => HitTarget); handle(s: PointerSample): GestureIntent[] }`
+  - `hitTestEditor(course: Course, selection: Selection | null, view: CameraView, vp: Viewport, p: Vec2): HitTarget`（優先順: trash → rotate → 四すみ → くぎ（半径 `HANDLE_HIT_PX`）→ 部品（許容 `PART_HIT_TOLERANCE_PX` を u に換算）→ empty。ハンドルは選択中の部品のものだけ）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+const part = (id = 'p'): HitTarget => ({ kind: 'part', partId: id });
+it('[REQ-EDT-03] a press without movement is a tap', () => {
+  const g = new GestureRecognizer(() => part());
+  expect(g.handle({ type: 'down', id: 1, x: 10, y: 10 })).toEqual([]);
+  expect(g.handle({ type: 'up', id: 1, x: 12, y: 11 })).toEqual([{ type: 'tap', target: part() }]);
+});
+it('[REQ-EDT-03] moving more than 6px turns the press into a drag', () => {
+  const g = new GestureRecognizer(() => part()); g.handle({ type: 'down', id: 1, x: 10, y: 10 });
+  expect(g.handle({ type: 'move', id: 1, x: 13, y: 10 })).toEqual([]);
+  expect(g.handle({ type: 'move', id: 1, x: 20, y: 10 }).map(i => i.type)).toEqual(['dragStart', 'dragMove']);
+  expect(g.handle({ type: 'up', id: 1, x: 22, y: 10 })).toEqual([{ type: 'dragEnd', target: part(), x: 22, y: 10 }]);
+});
+it('[REQ-EDT-03] dragging empty space is a drag on empty (scroll)', () => {
+  const g = new GestureRecognizer(() => ({ kind: 'empty' })); g.handle({ type: 'down', id: 1, x: 0, y: 0 });
+  expect(g.handle({ type: 'move', id: 1, x: 0, y: 30 })[0]).toMatchObject({ type: 'dragStart', target: { kind: 'empty' } });
+});
+it('[REQ-EDT-03] a second finger cancels the drag and starts a pinch', () => {
+  const g = new GestureRecognizer(() => part()); g.handle({ type: 'down', id: 1, x: 100, y: 100 }); g.handle({ type: 'move', id: 1, x: 120, y: 100 });
+  expect(g.handle({ type: 'down', id: 2, x: 200, y: 100 })).toEqual([{ type: 'dragCancel', target: part() }]);
+  const p = g.handle({ type: 'move', id: 2, x: 280, y: 100 })[0]; expect(p).toMatchObject({ type: 'pinch' }); expect((p as any).scale).toBeCloseTo(2); // 指の間隔 80 → 160
+});
+it('a cancelled pointer cancels the drag', () => {
+  const g = new GestureRecognizer(() => part()); g.handle({ type: 'down', id: 1, x: 0, y: 0 }); g.handle({ type: 'move', id: 1, x: 20, y: 0 });
+  expect(g.handle({ type: 'cancel', id: 1, x: 20, y: 0 })).toEqual([{ type: 'dragCancel', target: part() }]);
+});
+it('[AG-01] handles of the selected part win over the part itself', () => {
+  const c = course([fixed('rect', 4.5, 10, 2, 0.4, 0, 'p')]); const v = { cx: 4.5, cy: 10, zoom: 1 }; const vp = { width: 390, height: 700 };
+  const h = handlePositions(findPart(c, 'p')!, v, vp, 9);
+  expect(hitTestEditor(c, { kind: 'part', partId: 'p' }, v, vp, { x: h.rotate.x + 20, y: h.rotate.y })).toEqual({ kind: 'handle', handle: 'rotate', partId: 'p' });
+  expect(hitTestEditor(c, null, v, vp, { x: h.rotate.x, y: h.rotate.y })).toEqual({ kind: 'empty' });
+});
+it('[AG-01] a thin domino is hit from 8px away', () => {
+  const c = course([free('rect', 4.5, 10, 0.15, 1.2, 0, [], 'd')]); const v = { cx: 4.5, cy: 10, zoom: 1 }; const vp = { width: 390, height: 700 };
+  const s = worldToScreen({ x: 4.5 + 0.075, y: 10 }, v, vp, 9);
+  expect(hitTestEditor(c, null, v, vp, { x: s.x + 8, y: s.y })).toEqual({ kind: 'part', partId: 'd' });
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/editor/gestures.test.ts` / Expected: FAIL
+- [ ] **Step 3: `gestures.ts` を実装する**
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(editor): add gesture recognizer and hit testing"`
+
+---
+
+### Task 15: コース作り画面
+
+**Traces:** DES-11, DES-12, REQ-EDT-01, REQ-EDT-02, REQ-EDT-03, REQ-EDT-04, REQ-EDT-05, REQ-EDT-08, REQ-PRT-01, REQ-PRT-11, REQ-CRS-01, REQ-CRS-02, REQ-CRS-04, AG-02
+
+**Files:**
+- Create: `src/editor/controller.ts`
+- Modify: `src/app/editorScreen.ts`（仮実装を置き換え）, `src/app/style.css`
+- Test: `e2e/editor.spec.ts`
+
+**Interfaces:**
+- Consumes: `EditorStore`, `GestureRecognizer`, `hitTestEditor`, `Renderer`, `clampView`, `createPart`, `Autosaver`
+- Produces:
+  - `class EditorController { constructor(canvas: HTMLCanvasElement, tray: HTMLElement, store: EditorStore, renderer: Renderer); readonly view: CameraView; worldToScreen(p: Vec2): Vec2; dispose(): void }`
+  - `createEditorScreen(ctx: AppContext, router: Router, courseId: string): Screen`
+  - debug（e2e モード）: `setDebug('store', store)`, `setDebug('editor', controller)`
+- E2E の約束: トレイのタブは `role=tab`（名前 = COPY）、タイルは `data-testid="tile-<rect|circle|triangle|nail|spring|cannon|fan>"`、のばすは `role=button name=のばす`、上部バーのボタンは `aria-label`（もどる / もどす / はしらせる）、コース番号は `data-testid="course-number"`
+
+- [ ] **Step 1: 失敗する E2E を書く**（`beforeEach`: DB を消して新規コースを作り、`#/edit/<id>` を開く。`dragTo(page, from, to)` は `page.mouse` の down → 10段階 move → up。世界座標 → 画面座標は `page.evaluate(([x, y]) => window.__mr.editor.worldToScreen({ x, y }), [x, y])` に canvas の位置を足す）
+
+```ts
+test('[REQ-EDT-01] the top bar shows back, the course number, undo and run', async ({ page }) => {
+  for (const n of ['もどる', 'もどす', 'はしらせる']) await expect(page.getByRole('button', { name: n })).toBeVisible();
+  await expect(page.getByTestId('course-number')).toHaveText('1');
+});
+test('[REQ-EDT-02] each tray tab shows its parts', async ({ page }) => {
+  await page.getByRole('tab', { name: 'うごく' }).click();
+  for (const t of ['rect', 'circle', 'triangle', 'nail']) await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
+  await page.getByRole('tab', { name: 'ちから' }).click();
+  for (const t of ['spring', 'cannon', 'fan']) await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
+});
+test('[REQ-EDT-02][REQ-PRT-01] dragging a tile onto the course adds a part of that group', async ({ page }) => {
+  await page.getByRole('tab', { name: 'うごく' }).click();
+  await dragTo(page, await center(page.getByTestId('tile-rect')), await worldPoint(page, 4.5, 6));
+  const parts = await page.evaluate(() => window.__mr.store.course.parts.filter((p: any) => p.kind === 'shape'));
+  expect(parts).toHaveLength(1); expect(parts[0].mobility).toBe('free');
+});
+test('[REQ-EDT-03][REQ-PRT-11] tap selects, drag moves, corner resizes, rotate turns, trash deletes', async ({ page }) => {
+  // 固定のしかくを (4.5, 6) に置いた状態から、各操作のあと store の該当値が変わることを確かめる
+  // 移動: x が変わる / se を右下へ: w と h が両方増える / rotate を円弧に沿って: angle ≠ 0 / trash: 部品が消える
+});
+test('[REQ-EDT-04] undo reverts the last change', async ({ page }) => { /* 1つ置く → もどす → shape 部品 0 */ });
+test('[REQ-EDT-05][REQ-EDT-08][AG-02] a free part placed in mid-air stays put and gets a warning ghost', async ({ page }) => {
+  // うごく しかく を (4.5, 6) に置く → 1秒待つ → store の姿勢は置いたまま、store.ghosts に1件、画面に ⚠ が描かれている（スクリーンショットを目で確認）
+});
+test('[REQ-CRS-02] のばす extends the course by one screen', async ({ page }) => { /* height 90 → 108 */ });
+test('[REQ-CRS-01] at zoom 1, scrolling empty space moves the view vertically only', async ({ page }) => { /* editor.view の cy が変わり cx は 4.5 のまま */ });
+test('[REQ-CRS-04] edits survive a reload, and are saved at once when the app is hidden', async ({ page }) => {
+  // 1つ置く → document.dispatchEvent(visibilitychange, hidden 扱い) 直後に IndexedDB のコースに部品がある → 再読込しても部品がある
+});
+```
+
+各テスト本文は、コメントに書いた操作と期待値をそのまま実装する（値は store / editor から `page.evaluate` で読む）。
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx playwright test e2e/editor.spec.ts` / Expected: FAIL
+- [ ] **Step 3: `EditorController` と `createEditorScreen` を実装する**（DES-11・12。ドラッグ中は `preview` だけ描き、dragEnd で `store.apply`。拒否されたら `preview.rejected = true` で 300ms 揺らして元へ。「はしらせる」で自動保存を flush して `#/race/<id>` へ）
+- [ ] **Step 4: E2E が通ることを確認する** — 同じコマンド / Expected: PASS（両 project）
+- [ ] **Step 5: 見た目を確認する** — Playwright で iPhone 14 Pro のスクリーンショットを撮り、見本 A と並べて部品・トレイ・選択枠・⚠ が描けていることを目で確かめる
+- [ ] **Step 6: `npm run trace` → コミット** — `git commit -m "feat(editor): add course editor screen"`
+
+---
+
+### Task 16: レース画面と結果
+
+**Traces:** DES-12, DES-14, REQ-RAC-04, REQ-RAC-05, REQ-RAC-07, REQ-RAC-08, REQ-RAC-09, REQ-PHY-05, REQ-GEN-01, REQ-ENV-04
+
+**Files:**
+- Create: `src/race/loop.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`
+- Modify: `src/app/style.css`
+- Test: `tests/race/loop.test.ts`, `e2e/race.spec.ts`
+
+**Interfaces:**
+- Consumes: `RaceSim`, `RaceCamera`, `Renderer`, `mulberry32`
+- Produces:
+  - `stepsForFrame(acc: number, frameDt: number): { steps: number; acc: number }`
+  - `createRaceScreen(ctx: AppContext, router: Router, courseId: string): Screen`
+  - `showResult(root: HTMLElement, entries: RaceResultEntry[], handlers: { again(): void; edit(): void }): () => void`
+  - debug（e2e モード）: `setDebug('race', sim)`, `setDebug('raceCamera', camera)`
+- E2E の約束: ゴール順の丸は `data-testid="finish-dot"`（`data-color`）、結果の行は `data-testid="result-row"`（`data-status`）、ボタンは COPY の名前
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/race/loop.test.ts
+it('[REQ-ENV-04] a long frame gap runs at most 8 steps and drops the rest', () => {
+  expect(stepsForFrame(0, 5)).toEqual({ steps: 8, acc: 0 });
+});
+it('a normal frame runs whole steps and carries the remainder', () => {
+  const a = stepsForFrame(0, 1 / 60); expect(a.steps).toBe(2); expect(a.acc).toBeCloseTo(0, 6);
+  const b = stepsForFrame(0.004, 1 / 120); expect(b.steps).toBe(1); expect(b.acc).toBeCloseTo(0.004, 6);
+});
+// e2e/race.spec.ts（コースは page.evaluate で repo に直接入れる: quickCourse = ゴールをスタート直下 y=6 幅 9 に置いたもの、stuckCourse = スタート直下に床、ゴールは y=30）
+test('[REQ-RAC-05][REQ-RAC-08] finished marbles appear in order, then the result shows all eight', async ({ page }) => {
+  await openRace(page, quickCourse); await expect(page.getByTestId('finish-dot')).toHaveCount(8, { timeout: 10_000 });
+  await expect(page.getByTestId('result-row')).toHaveCount(8); await expect(page.getByRole('button', { name: 'もういっかい' })).toBeVisible();
+});
+test('[REQ-RAC-08][REQ-PHY-05] もういっかい restarts the race on the same course', async ({ page }) => {
+  // 結果 → もういっかい → finish-dot が 0 に戻り、再び 8 になる。URL は同じ race のまま
+});
+test('[REQ-RAC-07] おわり ends the race at once and running marbles are unranked', async ({ page }) => {
+  await openRace(page, stuckCourse); await page.getByRole('button', { name: 'おわり' }).click();
+  await expect(page.locator('[data-testid=result-row][data-status=unranked]')).toHaveCount(8);
+});
+test('[REQ-RAC-09] going back to edit keeps parts where they were placed', async ({ page }) => {
+  // 床の上の傾いたドミノ入りコースでレース → おわり → なおす → store のドミノの姿勢がレース前と同じ
+});
+test('[REQ-GEN-01] tapping a part during the race does nothing to the course', async ({ page }) => {
+  // レース中に部品の位置をタップ → 選択枠が出ない、repo のコースが変わらない
+});
+test('[REQ-RAC-04] dragging during the race switches the camera to manual', async ({ page }) => {
+  // canvas 上をドラッグ → window.__mr.raceCamera.mode === 'manual'
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/race/loop.test.ts && npx playwright test e2e/race.spec.ts` / Expected: FAIL
+- [ ] **Step 3: `loop.ts`、`raceScreen.ts`、`resultOverlay.ts` を実装する**（DES-14。RaceSim の種は `Date.now()`。canvas のポインター入力はカメラ操作にだけ使う）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド / Expected: PASS（両 project）
+- [ ] **Step 5: 見た目を確認する** — レース中と結果画面のスクリーンショットを目で確かめる
+- [ ] **Step 6: `npm run trace` → コミット** — `git commit -m "feat(race): add race screen and result overlay"`
+
+---
+
+### Task 17: 音
+
+**Traces:** DES-16, REQ-RAC-10
+
+**Files:**
+- Create: `src/audio/sound.ts`
+- Modify: `src/app/main.ts`（`AppContext.sound`）, `src/app/editorScreen.ts`（「はしらせる」で `unlock()`）, `src/app/raceScreen.ts`（hit → `hit(speed)`、最初の finish → `fanfare()`、以降 → `chime()`）
+- Test: `tests/audio/sound.test.ts`
+
+**Interfaces:**
+- Produces: `hitVolume(speed: number): number`、`class RateLimiter { constructor(minIntervalMs: number, maxPerSecond: number); allow(key: number, nowMs: number): boolean }`、`class SoundPlayer { unlock(): void; hit(marble: number, speed: number): void; chime(): void; fanfare(): void }`、`AppContext` に `sound: SoundPlayer`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+it('[REQ-RAC-10] hit volume grows with speed between 0.05 and 0.6', () => {
+  expect(hitVolume(0)).toBe(0.05); expect(hitVolume(5)).toBeCloseTo(0.3); expect(hitVolume(100)).toBe(0.6);
+});
+it('[REQ-RAC-10] at most one hit per marble per 80 ms and 12 hits per second overall', () => {
+  const r = new RateLimiter(80, 12);
+  expect(r.allow(0, 0)).toBe(true); expect(r.allow(0, 50)).toBe(false); expect(r.allow(0, 80)).toBe(true);
+  let n = 0; for (let i = 0; i < 20; i++) if (r.allow(i + 1, 100 + i)) n++; expect(n).toBe(10); // 1秒の窓で 0 と 80 を含め 12 回
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx vitest run tests/audio/sound.test.ts` / Expected: FAIL
+- [ ] **Step 3: `sound.ts` を実装して画面につなぐ**（DES-16。`hitVolume = clamp(0.05 + speed × 0.05, 0.05, 0.6)`）
+- [ ] **Step 4: テストが通ることを確認する** — 同じコマンド、および `npx playwright test` が引き続き通る / Expected: PASS
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(audio): add hit sounds and goal fanfare"`
+
+---
+
+### Task 18: PWA とオフライン
+
+**Traces:** DES-18, REQ-TEC-02, REQ-TEC-04, REQ-ENV-03
+
+**Files:**
+- Create: `public/icon.svg`, `pwa-assets.config.ts`, `src/app/pwa.ts`, `e2e/pwa.spec.ts`
+- Modify: `vite.config.ts`, `index.html`, `src/app/main.ts`
+
+**Interfaces:**
+- Produces: `registerPwa(): void`、`requestPersistentStorage(): Promise<boolean>`
+
+- [ ] **Step 1: 失敗する E2E を書く**
+
+```ts
+test('[REQ-TEC-04] the manifest is served for a portrait standalone app', async ({ page, request }) => {
+  await page.goto('./'); const href = await page.locator('link[rel=manifest]').getAttribute('href');
+  const m = await (await request.get(new URL(href!, page.url()).toString())).json();
+  expect(m).toMatchObject({ name: 'まーぶるらん', short_name: 'まーぶるらん', display: 'standalone', orientation: 'portrait' });
+  expect(m.icons.map((i: any) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
+});
+test('[REQ-TEC-02][REQ-TEC-04] the app starts offline after the first visit', async ({ page, context, browserName }) => {
+  test.skip(browserName === 'webkit', 'Playwright の WebKit は Service Worker のオフライン再現が不安定。実機は MC-06 で確認');
+  await page.goto('./'); await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true); await page.reload(); await expect(page.getByRole('button', { name: 'あたらしく つくる' })).toBeVisible();
+});
+test('[REQ-ENV-03] the core flow works on both iPhone and Android emulation', async ({ page }) => {
+  await page.goto('./'); await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await page.getByRole('button', { name: 'はしらせる' }).click(); await page.getByRole('button', { name: 'おわり' }).click();
+  await expect(page.getByTestId('result-row')).toHaveCount(8);
+});
+```
+
+- [ ] **Step 2: 失敗を確認する** — Run: `npx playwright test e2e/pwa.spec.ts` / Expected: FAIL
+- [ ] **Step 3: PWA を設定する**（DES-18。`VitePWA({ registerType: 'autoUpdate', workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'], maximumFileSizeToCacheInBytes: 5_000_000 }, manifest: {...} })`。アイコンは `npx pwa-assets-generator` で `public/` に生成してコミット。`main.ts` で `registerPwa()` と `requestPersistentStorage()`）
+- [ ] **Step 4: テストが通ることを確認する** — Run: `npx playwright test` / Expected: PASS（offline は android project のみ実行）
+- [ ] **Step 5: `npm run trace` → コミット** — `git commit -m "feat(pwa): make the app installable and offline"`
+
+---
+
+### Task 19: GitHub Pages への配信
+
+**Traces:** DES-19, REQ-TEC-05
+
+**Files:**
+- Create: `.github/workflows/deploy.yml`
+
+- [ ] **Step 1: ワークフローを書く**
+
+main への push と手動実行で動く。jobs: `build`（`actions/checkout` → `actions/setup-node`（Node 20, npm cache）→ `npm ci` → `npm run check` → `npm run build` → `actions/upload-pages-artifact`（`dist`））→ `deploy`（`actions/deploy-pages`、`permissions: pages: write, id-token: write`、`environment: github-pages`）。
+
+- [ ] **Step 2: 依頼者に確認する（実行者は止まって聞く）**
+
+「GitHub に `marblerun-factory` リポジトリを作って push する。無料プランで Pages を使うにはリポジトリを公開にする必要がある。公開で作ってよいか」。了承を得てから次へ。
+
+- [ ] **Step 3: リポジトリを作って push し、Pages を有効にする**
+
+`gh repo create marblerun-factory --public --source . --push`、`gh api -X POST repos/{owner}/marblerun-factory/pages -f build_type=workflow`。
+
+- [ ] **Step 4: 配信を確認する**
+
+Run: `gh run watch` のあと `curl -sI https://<owner>.github.io/marblerun-factory/ | head -1`
+Expected: `HTTP/2 200`。URL を `docs/superpowers/manual-checks.md` の MC-05 に書く。
+
+- [ ] **Step 5: `npm run trace` → コミットして push** — `git commit -m "ci: deploy to GitHub Pages"` → `git push`
+
+---
+
+### Task 20: 最終トレーサビリティと手動確認
+
+**Traces:** DES-20, REQ-ENV-02, REQ-ENV-03, REQ-ENV-04, REQ-TEC-01, REQ-TEC-03, REQ-TEC-05, REQ-TEC-06, REQ-TEC-08, REQ-TEC-09, REQ-RAC-10, REQ-PHY-01, AG-01, AG-04
+
+**Files:**
+- Modify: `package.json`（`check` の trace を `node scripts/trace.mjs --strict` に）, `docs/superpowers/manual-checks.md`（結果の記入）, `docs/superpowers/traceability.md`（生成物）
+
+- [ ] **Step 1: 厳格モードで抜けがないことを確認する**
+
+Run: `node scripts/trace.mjs --strict`
+Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテストを足すか `manual-checks.md` に確認項目を足して解消する（要件を消して解消しない）
+
+- [ ] **Step 2: `check` を厳格モードにする** — `package.json` を変更し、Run: `npm run check` / Expected: 型・単体テスト・trace すべて成功
+
+- [ ] **Step 3: 手動確認を依頼者と行う**
+
+`manual-checks.md` の MC-01〜MC-12 を、配信した URL と iPhone 14 Pro 実機で依頼者と確認する。MC-03 は子どもに触ってもらう。結果を各行に書く。不合格の項目は新しい作業として切り出す
+
+- [ ] **Step 4: コミットして push** — `git commit -m "chore: enforce strict traceability and record manual checks"` → `git push`

@@ -1,0 +1,253 @@
+# マーブルラン・ファクトリー 技術設計書
+
+- 日付: 2026-12-12
+- 入力: `docs/superpowers/specs/2026-12-12-marblerun-factory-design.md`（要件 ID の定義元）
+- 出力先: `docs/superpowers/plans/2026-12-12-marblerun-factory.md`（各タスクが DES ID を参照）
+
+各設計要素（DES）は「要件:」に満たす要件 ID、「モジュール:」に実装ファイルを持つ。`scripts/trace.mjs` がこの2行を読み、要件 → 設計 → ファイル → タスク → テストの対応を検証する。行の書式を変えないこと。
+
+---
+
+### DES-01 全体構成
+
+- 要件: REQ-TEC-01, REQ-TEC-06, REQ-GEN-01
+- モジュール: `src/app/main.ts`, `src/app/router.ts`
+
+TypeScript（strict）＋ Vite のシングルページ Web アプリ。フレームワークなし（DOM を直接扱う）。層は次のとおりで、上の層だけが下の層を使う。
+
+1. `app/`（画面、DOM、ルーティング）
+2. `editor/`（編集の状態とジェスチャ）、`race/`（カメラ、進行ループ）、`render/`（Canvas 描画）、`audio/`、`storage/`
+3. `sim/`（レース、ゴースト）
+4. `physics/`（Rapier ラッパー、力部品、形状クエリ）
+5. `model/`（コースのデータと幾何）、`config.ts`（定数）
+
+`model/` `physics/` `sim/` `editor/store.ts` `editor/placement.ts` `editor/gestures.ts` `race/camera.ts` `race/loop.ts` は DOM に触れない純粋なモジュールで、Node 上の Vitest で検証する。画面は3つ（コース一覧、コース作り、レース）＋結果オーバーレイ。`router.ts` が切り替える。レース画面は部品の入力を受け付けない（REQ-GEN-01）。
+
+### DES-02 座標系・単位・定数
+
+- 要件: REQ-CRS-01, REQ-CRS-02, REQ-PRT-12, REQ-PRT-14, REQ-RAC-01
+- モジュール: `src/config.ts`
+
+- 世界座標の単位は u。原点はコースの左上、**y は下向き**、角度はラジアンで時計回りが正（Canvas と同じ）
+- コース幅は 9u 固定。描画の基準倍率 `baseScale = 画面幅(CSS px) / 9`（幅 = 画面幅）。端末の縦横比に依らずコースの形は同じ
+- 「画面1枚分」= 18u。新規コースの高さ = 5 × 18 = 90u。「のばす」で +18u、上限 20 枚分 = 360u
+- 調整用の定数はすべて `config.ts` に置く（値は計画の Global Constraints 参照）。素材（摩擦 0.4、反発 0.3）は全部品とマーブルで共通（REQ-PRT-12）。マーブルの密度 3、部品の密度 1 で、マーブルがドミノ（0.15×1.2u）を倒せる重さの比にする（REQ-PRT-14）
+
+### DES-03 コースのデータモデル
+
+- 要件: REQ-PRT-01, REQ-PRT-02, REQ-PRT-03, REQ-PRT-09, REQ-PRT-10, REQ-PRT-11, REQ-CRS-02, REQ-TEC-08
+- モジュール: `src/model/types.ts`, `src/model/course.ts`
+
+```ts
+type Vec2 = { x: number; y: number };
+interface Pose { x: number; y: number; angle: number }            // 中心位置
+interface PartCommon extends Pose { id: string; w: number; h: number }
+interface ShapePart extends PartCommon { kind: 'shape'; shape: 'rect'|'circle'|'triangle'; mobility: 'fixed'|'free'; nails: Vec2[] } // nails はローカル座標、free のときだけ
+interface ForcePart extends PartCommon { kind: 'spring'|'cannon'|'fan' }  // 常に固定
+interface MarkerPart extends PartCommon { kind: 'start'|'goal' }
+type Part = ShapePart | ForcePart | MarkerPart;
+interface Course { schemaVersion: 1; id: string; seq: number; width: number; height: number; parts: Part[]; createdAt: number; updatedAt: number }
+```
+
+- `mobility` は作成時に決まり、更新で変えられない（REQ-PRT-01。ストアが拒否する）
+- 新規コースにはスタート（中心 x=4.5, y=2）とゴール（x=4.5, y=height−2）が入る。どちらも移動のみ可能で、大きさ・角度は変えられず、消せない（大きさ固定は作る人に任された点の決定）
+- 大きさは縦横別々に 0.2〜9u に制限する。円は w≠h のとき楕円になる
+- `schemaVersion` と `parseCourse(unknown)` による検証を持ち、将来の移行や同期に備える（REQ-TEC-08）。コースは JSON にそのまま変換できる値だけを持つ
+- 更新は不変（新しいオブジェクトを返す）。ストアは前の状態を履歴に積むだけでよい
+
+### DES-04 形状と幾何
+
+- 要件: REQ-PRT-02, REQ-PRT-03, REQ-PRT-11, AG-01
+- モジュール: `src/model/geometry.ts`, `src/physics/colliders.ts`
+
+- ローカル形状（中心原点、y 下向き）:
+  - rect: 4頂点。triangle: 頂点 (0,−h/2), (w/2,h/2), (−w/2,h/2)（上向き二等辺）
+  - circle: w=h なら真円、それ以外は 32 頂点の凸多角形（楕円）
+  - 力部品とマーカーは本体を rect として扱う
+- `colliderSpec(part)` は Rapier に依存しない形状記述（cuboid / ball / convex）を返す。物理とクエリの両方がこれを使う
+- `pointInPart(part, p, tol)` は許容距離つきの当たり判定。細いドミノ（0.15u ≒ 6px）でも 6歳の指で選べるように、画面上 10px 分の許容を与える（AG-01）
+
+### DES-05 物理ワールド
+
+- 要件: REQ-PHY-01, REQ-PHY-03, REQ-PHY-04, REQ-PRT-02, REQ-PRT-03, REQ-PRT-04, REQ-PRT-12, REQ-PRT-13, REQ-PRT-14, REQ-CRS-03, REQ-TEC-07, AG-03
+- モジュール: `src/physics/rapier.ts`, `src/physics/world.ts`
+
+- エンジンは `@dimforge/rapier2d-compat`（WASM 同梱、`init()` が1回必要）。重力 (0, 25)、固定ステップ 1/120 秒
+- 部品はすべて役割なしの剛体（REQ-PHY-01）。固定部品と力部品は fixed 剛体、自由部品は dynamic 剛体。全マーブルが1つのワールドを共有する（REQ-PHY-04）
+- 衝突グループ（REQ-PHY-03）: MARBLE / PART / WALL / SENSOR の4ビット。マーブルは PART・WALL・SENSOR とだけ当たり、マーブル同士は当たらない
+- マーブルと自由部品は連続衝突判定（CCD）を有効にする（AG-03, REQ-TEC-07）
+- 左右の壁: x=0 と x=9 に見えない固定コライダー。y は −20 から height+5 まで（REQ-CRS-03）
+- くぎ: くぎ1本ごとに、くぎ位置に置いたコライダーなしの固定アンカーと自由部品を回転ジョイントでつなぐ（REQ-PRT-04）。本数制限なし（2本以上なら実質固定。作る人に任された点の決定）
+- 自由部品の中心が y > height+5 になったら剛体ごと消す（REQ-PRT-13）。床の上で止まった部品は残る
+- スタートはコライダーを持たない（出発位置の目印）。ゴールはセンサー
+- `step()` は1ステップ進め、その間のイベント（マーブルと部品の接触開始と速さ、ゴールのセンサーに入ったマーブル、力部品の発動）を返す
+
+### DES-06 力部品
+
+- 要件: REQ-PHY-02, REQ-PRT-05, REQ-PRT-06, REQ-PRT-07, REQ-PRT-08
+- モジュール: `src/physics/forces.ts`
+
+力を生むのはこの3つだけ（REQ-PHY-02）。どれも fixed 剛体（REQ-PRT-05）で、dynamic な物体（マーブル、自由部品）すべてに作用する。
+
+- **ばね**（REQ-PRT-06）: 本体＋上面（ローカル −y 側）に厚さ 0.15u のセンサー。物体が入った瞬間、速度の法線成分を捨てて、法線方向に 16 u/s を与える。同じ物体へは 0.2 秒の間隔をあける
+- **大砲**（REQ-PRT-07）: 砲口はローカル +x。本体は solid。後端の真上に、一辺 h の正方形の入口センサー（ローカル中心 (−w/2 + h/2, −h)。筒の上面 y=−h/2 に接する）。中心が入口に入った、外接半径 0.6u 以下の物体を砲口の先（ローカル (w/2 + 0.3, 0)）へ移し、砲口方向に 18 u/s で撃ち出す。角速度は 0。同じ物体へは 0.25 秒の間隔
+- **扇風機**（REQ-PRT-08）: 風向きはローカル +x。前面から長さ 4u、幅 h のセンサー。範囲内の物体に、毎ステップ 加速度 30×(1 − 前面からの距離/4) u/s² 相当の力積を与える
+- 大きさを変えても強さは変わらない（ばねの面、大砲の筒、扇風機の風の幅だけが変わる）
+
+### DES-07 レースシミュレーション
+
+- 要件: REQ-PHY-05, REQ-RAC-01, REQ-RAC-06, REQ-RAC-07, REQ-PRT-09, REQ-PRT-10, AG-04
+- モジュール: `src/sim/rng.ts`, `src/sim/raceSim.ts`
+
+- マーブル8個、半径 0.22u、同じ密度。色は固定8色（REQ-RAC-01）
+- 出発位置: スタートの中心を通る横一列に 0.6u 間隔。各マーブルの x, y に一様乱数 ±0.01u を足す（REQ-PHY-05）。乱数は注入可能（テストでは種付き `mulberry32`、本番は種に `Date.now()`）。同じ種なら同じ結果
+- 状態: running → finished（ゴールに触れた順に順位）/ out（落下 or 停止）/ unranked（「おわり」時点で走行中）
+- 失格（REQ-RAC-06）: 中心が y > height+2 → out(fell)。速さ < 0.05 u/s が連続 10 秒 → out(stuck)
+- ゴール・失格したマーブルは剛体を消す
+- `isOver()`: running が0。`end()`: running を unranked にして結果を返す（REQ-RAC-07）。これでどんなコースでもレースは必ず終わる（AG-04）
+
+### DES-08 ゴースト
+
+- 要件: REQ-EDT-08, AG-02, REQ-ENV-04
+- モジュール: `src/sim/ghosts.ts`
+
+- マーブルなしでコースのワールドを作り、2秒分（240 ステップ）進める。力部品も働く
+- 自由部品ごとに初期姿勢と比べ、位置が 0.05u より大きく、または角度が 3° より大きく変わったら「動く部品」として最終姿勢を返す。コース外へ落ちて消えたら姿勢は null
+- 編集コマンドが成功するたびに同期的に再計算する（ドラッグ中は計算しない）。部品 150 個で 200ms 以内を性能の目安とする（REQ-ENV-04）
+- これにより、レース開始時に勝手に動く部品は編集中に必ず予告される（AG-02）
+
+### DES-09 吸着・配置検証
+
+- 要件: REQ-EDT-06, REQ-EDT-07, REQ-PRT-04, REQ-CRS-03
+- モジュール: `src/editor/placement.ts`, `src/physics/query.ts`
+
+`placePart(course, candidate)` の手順:
+
+1. 角度（自由部品のみ）: 0°/90°/180°/270° から ±5° 以内ならその角度にする（REQ-EDT-06）
+2. コース内に収める: 外接矩形が x∈[0,9], y∈[0,height] に収まるよう中心を動かす（全部品。REQ-CRS-03）
+3. 下方向の吸着（自由部品のみ）: 下へ最大 0.3u 形状を投げ、他の部品に当たればその距離 −0.002u だけ下げる。最初から少しめり込んでいれば、0.02u 刻みで最大 0.3u 持ち上げて解消してから投げる
+4. 重なり（REQ-EDT-07）: 自分か相手のどちらかが自由部品である重なりがあれば `{ ok: false, reason: 'overlap' }`。固定部品同士（力部品・スタート・ゴールを含む）は重なってよい
+
+`placeNail(course, point)`: 点を含む一番上の自由部品を探し、ローカル座標でくぎを返す。なければ `no-free-part`（REQ-PRT-04）。
+
+`query.ts` は部品群から問い合わせ専用の Rapier ワールドを作り、`castDown` と `intersects` を提供する（スタートも矩形として含める）。
+
+### DES-10 編集ストア
+
+- 要件: REQ-EDT-04, REQ-EDT-05, REQ-PRT-01, REQ-PRT-09, REQ-PRT-10, REQ-CRS-02, REQ-CRS-04
+- モジュール: `src/editor/store.ts`
+
+- コース・選択・ゴーストを持つ。変更はコマンド（add / update / delete / addNail / moveNail / deleteNail / extend）経由だけ
+- add・update は `placePart` を通す。update で kind・shape・mobility を変えるものは拒否（REQ-PRT-01）。スタート・ゴールは位置だけ反映し、削除は拒否（REQ-PRT-09, 10）。extend は上限で拒否（REQ-CRS-02）
+- 成功したら変更前のコースを履歴に積み（最大 50）、ゴーストを再計算し、保存を依頼する（REQ-CRS-04）。`undo()` で1つ戻す（REQ-EDT-04）
+- 編集中は物理を進めない。ストアは姿勢を変えない（REQ-EDT-05）
+
+### DES-11 編集ジェスチャ
+
+- 要件: REQ-EDT-02, REQ-EDT-03, AG-01
+- モジュール: `src/editor/gestures.ts`, `src/render/handles.ts`, `src/editor/controller.ts`
+
+- `GestureRecognizer`（純粋）: Pointer Events の標本を受け、tap / dragStart / dragMove / dragEnd / dragCancel / pinch の意図を出す。6px 動くまではタップ扱い。2本目の指が触れたら進行中のドラッグを取り消してピンチにする
+- 当たり判定の優先順: 選択中部品のハンドル（🗑 → ↻ → 四すみ）→ くぎ → 部品（上にあるもの優先）→ 何もない所。ハンドルの当たり半径は 28px（AG-01）
+- ハンドル位置（`render/handles.ts`。描画と当たり判定の両方が使うので描画層に置く）: 選択枠の四すみ、上辺中央から 36px 上に ↻、右上の外側に 🗑
+- `controller.ts`（DOM）: 意図を、プレビュー表示とストアのコマンドに変える。部品のドラッグは選択していなくてもすぐ動かせる。四すみは反対側の角を固定して縦横別々に大きさを変える。↻ は中心からの角度で回す。何もない所のドラッグはスクロール、ピンチは拡大縮小（0.5〜2倍、コースの外へははみ出さない）
+- トレイ（REQ-EDT-02）: タイルを押すと新しい部品が指に付いてくる。コースの上で離すと add、トレイの上で離すと取り消し。くぎのタイルは addNail
+- 拒否されたら部品を元の位置へ戻し、短く揺らす
+
+### DES-12 画面と文言
+
+- 要件: REQ-ENV-01, REQ-ENV-02, REQ-EDT-01, REQ-EDT-02, REQ-RAC-05, REQ-RAC-08, REQ-GEN-01
+- モジュール: `src/app/copy.ts`, `src/app/listScreen.ts`, `src/app/editorScreen.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`, `src/app/style.css`
+
+- 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
+- 一覧: 「あたらしく つくる」、番号とサムネイル付きのカード、✕ で削除（確認「けしても いい？」）
+- コース作り: 上部バー（＜ もどる、番号、↶ もどす、▶ はしらせる）（REQ-EDT-01）、Canvas、下部トレイ（タブ うごかない / うごく / ちから）（REQ-EDT-02）、コース下端に「のばす」
+- レース: 上部に「おわり」、ゴールした順の色の丸の列（途中順位は出さない。REQ-RAC-05）。部品への入力は受け付けない（REQ-GEN-01）
+- 結果: 「けっか」、順位順の色の列（順位なし・失格は後ろに灰色で）、「もういっかい」「なおす」（REQ-RAC-08）
+- 横向きでは「たてに してね」を全面に出す（iOS は向きを固定できないため。REQ-ENV-02）
+- 画面の安全領域（iPhone のノッチ等）を CSS の `env(safe-area-inset-*)` で避ける。ページの拡大・スクロールは無効化する
+
+### DES-13 レースカメラ
+
+- 要件: REQ-RAC-02, REQ-RAC-03, REQ-RAC-04, AG-04
+- モジュール: `src/race/camera.ts`
+
+- 表示は中心 (cx, cy) と zoom（baseScale に対する倍率）。レース中は 0.5〜1.0
+- 目標: 走行中マーブルの外接矩形＋余白 1.5u が収まる zoom と中心（REQ-RAC-02）。必要な zoom が 0.5 を下回るときは、zoom 0.5 で見える縦の範囲に入るマーブルが最も多い窓を選び、その中心を映す（同数なら下＝先へ進んだ側）
+- 最初のゴールから 2 秒はゴールを映す（REQ-RAC-03）
+- 指で動かされたら（ドラッグ・ピンチ）手動にし、3 秒触られなければ自動に戻る（REQ-RAC-04）
+- 目標へは `1 − exp(−4·dt)` でなめらかに寄せる
+- 画面外でループするマーブルがいても、走行中である限りカメラが映す（AG-04）
+
+### DES-14 レース画面の進行
+
+- 要件: REQ-RAC-05, REQ-RAC-07, REQ-RAC-08, REQ-RAC-09, REQ-GEN-01, REQ-ENV-04
+- モジュール: `src/race/loop.ts`, `src/app/raceScreen.ts`
+
+- `requestAnimationFrame` ごとに経過時間を積み、1/120 秒ずつ `RaceSim.step()` を回す。1フレームの経過は 0.25 秒で頭打ち、最大 8 ステップ。上限に達したら余りは捨てる（復帰直後のワープと処理落ちの連鎖を防ぐ。REQ-ENV-04）
+- イベントで画面を更新: finish → 色の丸を追加（REQ-RAC-05）、hit → 音
+- `isOver()` になってから 1.5 秒後、または「おわり」で `end()`（REQ-RAC-07）→ 結果（REQ-RAC-08）
+- 「もういっかい」は同じコースから新しい種で RaceSim を作り直す。「なおす」は編集へ戻る。レースは元のコースを変えないので、部品は置いた位置のまま（REQ-RAC-09）
+
+### DES-15 描画
+
+- 要件: REQ-PRT-02, REQ-PRT-03, REQ-CRS-01, REQ-EDT-03, REQ-EDT-08
+- モジュール: `src/render/view.ts`, `src/render/textures.ts`, `src/render/renderer.ts`
+
+- Canvas 2D。devicePixelRatio に合わせて解像度を上げる
+- `view.ts`: 世界 ↔ 画面の変換、表示範囲のクランプ（コース幅 = 画面幅、REQ-CRS-01）
+- 固定部品は灰色の石（グラデーション）、自由部品は木目（パターン）（REQ-PRT-02, 03）。力部品・スタート・ゴールは見本の絵柄
+- 選択枠は青い点線＋ハンドル（REQ-EDT-03）。ゴーストは透明度 35% で最終姿勢に描き ⚠ を付ける。落ちて消える部品は元の位置に ⚠ と ↓（REQ-EDT-08）
+- 編集中はスタートの中に8色のマーブルを並べて見せる
+- `renderThumbnail(course, w, h)`: コース全体を縮小して data URL（JPEG）にする
+
+### DES-16 音
+
+- 要件: REQ-RAC-10
+- モジュール: `src/audio/sound.ts`
+
+- Web Audio で合成（音声ファイルなし）。コツン音は 40ms の短い音で、音量は衝突の速さに比例（0.05〜0.6）。最初のゴールでファンファーレ（ド・ミ・ソ・ド）、2 位以降は短いチャイム
+- 鳴らしすぎ防止: マーブルごとに 80ms 以上あける、全体で毎秒 12 回まで
+- iOS の制約のため「はしらせる」のタップで AudioContext を解除する
+
+### DES-17 保存
+
+- 要件: REQ-CRS-04, REQ-TEC-02, REQ-TEC-03, REQ-TEC-08, REQ-TEC-09
+- モジュール: `src/storage/repository.ts`, `src/storage/autosave.ts`
+
+- 保存は `CourseRepository` インターフェース経由のみ（将来、アカウント同期版の実装に差し替えられる。REQ-TEC-03）
+- 実装は IndexedDB（`idb-keyval`）。キー `course:<id>` にコース、`thumb:<id>` にサムネイル
+- `list()` は更新日時の新しい順。`parseCourse` に失敗したデータは一覧から外す（壊れたデータでアプリが止まらない）
+- 自動保存: 変更から 500ms 後にまとめて保存し、サムネイルも作り直す。画面が隠れたとき（`visibilitychange`）は即座に保存する
+- 起動時に `navigator.storage.persist()` を要求する
+- 書き出し・読み込みは作らない（REQ-TEC-09）
+
+### DES-18 PWA・オフライン
+
+- 要件: REQ-TEC-02, REQ-TEC-04, REQ-ENV-02, REQ-ENV-03
+- モジュール: `src/app/pwa.ts`, `vite.config.ts`, `index.html`, `public/icon.svg`
+
+- `vite-plugin-pwa`（generateSW、自動更新）で全ファイル（Rapier の WASM を含む JS）を事前キャッシュし、オフラインで起動できる
+- マニフェスト: name・short_name「まーぶるらん」、display standalone、orientation portrait、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る
+- iOS 用の meta（apple-mobile-web-app-capable など）、`viewport-fit=cover`
+- iPhone（WebKit）と Android（Chromium）の両方を E2E のエミュレーションで確認する（REQ-ENV-03）
+
+### DES-19 配信
+
+- 要件: REQ-TEC-05
+- モジュール: `.github/workflows/deploy.yml`
+
+- main への push で GitHub Actions が check → build → GitHub Pages へ配信。Vite の `base` は `/marblerun-factory/`。URL は `https://<アカウント>.github.io/marblerun-factory/` で固定
+- GitHub の無料プランで Pages を使うにはリポジトリを公開にする必要がある。リポジトリ作成と公開範囲は実行時に依頼者へ確認する
+
+### DES-20 トレーサビリティ
+
+- 要件: （全要件の対応を検証する仕組み）
+- モジュール: `scripts/trace-lib.mjs`, `scripts/trace.mjs`, `docs/superpowers/manual-checks.md`
+
+- 要件 ID は仕様書で `[REQ-xxx-nn]` `[AG-nn]` と書いて定義する
+- 設計: この文書の各 `### DES-nn` 見出しの「要件:」「モジュール:」行
+- 計画: 各タスクの `**Traces:**` 行
+- 自動テスト: テスト名に `[REQ-xxx-nn]` を含める（`tests/**/*.test.ts`, `e2e/**/*.spec.ts`）
+- 手動確認: `manual-checks.md` の `- [ ] [MC-nn] (ID, ...)` 行
+- `npm run trace` は対応表 `docs/superpowers/traceability.md` を作り、抜けを表示する。`--strict` では、要件ごとに 設計・タスク・検証（テストか手動確認）のどれかが欠けている、または「モジュール:」のファイルが存在しないときに失敗する。最後のタスクで CI の check に `--strict` を加える
