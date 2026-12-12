@@ -10,17 +10,20 @@
       <stop offset="1" stop-color="#1a4fb0" />
     </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <g transform="translate(0 -10)">
+  <!-- Full-bleed square: the gradient reaches every edge and corner, with no rounding. iOS and Android round and crop the icon
+       themselves; a transparent corner or a margin would show up as a white frame on the home screen. -->
+  <rect width="512" height="512" fill="url(#bg)" />
+  <!-- The art, centred and scaled to sit inside the central 80% (a circle of radius 205 around the middle): it survives any mask. -->
+  <g transform="translate(256 256) scale(0.85) translate(-255 -229.5)">
     <!-- slope -->
-    <line x1="90" y1="200" x2="420" y2="360" stroke="#7a4a22" stroke-width="36" stroke-linecap="round" />
+    <line x1="90" y1="190" x2="420" y2="350" stroke="#7a4a22" stroke-width="36" stroke-linecap="round" />
     <!-- speed streaks behind the marble -->
     <g stroke="#fff7e0" stroke-width="14" stroke-linecap="round" opacity="0.85">
-      <line x1="104" y1="148" x2="176" y2="183" />
-      <line x1="136" y1="108" x2="214" y2="146" />
+      <line x1="104" y1="138" x2="176" y2="173" />
+      <line x1="136" y1="98" x2="214" y2="136" />
     </g>
     <!-- marble resting on the slope, a little above the line -->
-    <circle cx="306" cy="216" r="62" fill="url(#marble)" />
-    <ellipse cx="284" cy="190" rx="18" ry="11" transform="rotate(-35 284 190)" fill="#ffffff" opacity="0.8" />
+    <circle cx="306" cy="206" r="62" fill="url(#marble)" />
+    <ellipse cx="284" cy="180" rx="18" ry="11" transform="rotate(-35 284 180)" fill="#ffffff" opacity="0.8" />
   </g>
 </svg>
