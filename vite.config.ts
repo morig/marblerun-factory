@@ -31,6 +31,8 @@ export default defineConfig({
     }),
   ],
   test: {
+    // Vitest 5's file module cache served stale modules after edits ("Cannot read properties of undefined (reading 'config')"); turning it off costs about 0.3 s.
+    fsModuleCache: false,
     // Two projects, run one after the other by sequence.groupOrder: every ordinary
     // test file first (in parallel as usual), then the wall-clock checks in tests/perf/
     // on their own, so they never compete with other workers for the CPU.
