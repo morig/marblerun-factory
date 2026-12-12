@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  CANNON_ANGLE_JITTER, CANNON_COOLDOWN, CANNON_SPEED, CANNON_SPEED_JITTER, FIXED_DT, GRAVITY, SPRING_COOLDOWN, SPRING_SPEED,
+  CANNON_COOLDOWN, CANNON_SPEED, CANNON_SPEED_JITTER, CANNON_SPEED_STEP, FIXED_DT, GRAVITY, SPRING_COOLDOWN, SPRING_SPEED,
 } from '../../src/config';
 import type { ForcePart } from '../../src/model/types';
 import { getRapier, initPhysics } from '../../src/physics/rapier';
 import {
-  cannonIntakeCenter, cannonMuzzlePoint, ForceSystem, forceSensorBox, springNormal,
+  cannonIntakeCenter, cannonMuzzlePoint, cannonShotSpeed, ForceSystem, forceSensorBox, springNormal,
 } from '../../src/physics/forces';
 import { buildWorld } from '../../src/physics/world';
 import { mulberry32 } from '../../src/sim/rng';
@@ -53,15 +53,31 @@ describe('force parts', () => {
     }
     return shots;
   }
-  it('[REQ-PRT-07] in a race (with its rng) each cannon shot differs a little in speed and direction', () => {
+  it('[REQ-PRT-07] a shot speed is CANNON_SPEED changed by -3% to +3% in 0.1% steps, all 61 steps equally likely', () => {
+    expect(CANNON_SPEED_JITTER).toBe(0.03);
+    expect(CANNON_SPEED_STEP).toBe(0.001);
+    const steps = (rng: () => number) => Math.round((cannonShotSpeed(rng) / CANNON_SPEED - 1) / CANNON_SPEED_STEP);
+    expect(steps(() => 0)).toBe(-30);
+    expect(steps(() => 0.999999)).toBe(30);
+    expect(steps(() => 0.5)).toBe(0);
+    const seen = new Map<number, number>(); const rng = mulberry32(11);
+    for (let i = 0; i < 61_000; i++) {
+      const speed = cannonShotSpeed(rng); const k = (speed / CANNON_SPEED - 1) / CANNON_SPEED_STEP;
+      expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-6); // a whole number of 0.1% steps
+      seen.set(Math.round(k), (seen.get(Math.round(k)) ?? 0) + 1);
+    }
+    expect([...seen.keys()].sort((a, b) => a - b)).toEqual(Array.from({ length: 61 }, (_, i) => i - 30));
+    for (const n of seen.values()) expect(Math.abs(n - 1000)).toBeLessThan(150); // about 1000 each
+    expect(cannonShotSpeed()).toBe(CANNON_SPEED); // no rng: no change
+  });
+  it('[REQ-PRT-07] in a race (with its rng) cannon shots differ in speed but all leave straight along the muzzle', () => {
     const shots = cannonShots(mulberry32(7), 6);
     expect(shots).toHaveLength(6);
     for (const s of shots) {
-      expect(Math.abs(s.speed / CANNON_SPEED - 1)).toBeLessThanOrEqual(CANNON_SPEED_JITTER + 0.01);
-      expect(Math.abs(s.angle)).toBeLessThanOrEqual(CANNON_ANGLE_JITTER + 0.005);
+      expect(Math.abs(s.speed / CANNON_SPEED - 1)).toBeLessThanOrEqual(CANNON_SPEED_JITTER + 0.002);
+      expect(Math.abs(s.angle)).toBeLessThan(1e-6);
     }
-    expect(new Set(shots.map(s => s.speed.toFixed(3))).size).toBe(6);
-    expect(new Set(shots.map(s => s.angle.toFixed(4))).size).toBe(6);
+    expect(new Set(shots.map(s => s.speed.toFixed(4))).size).toBeGreaterThan(1);
     expect(cannonShots(mulberry32(7), 6)).toEqual(shots); // the same seed repeats the same shots
   });
   it('[REQ-PRT-07] without an rng every shot is the same: straight out of the muzzle at CANNON_SPEED', () => {

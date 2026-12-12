@@ -29,11 +29,12 @@ export const CANNON_COOLDOWN = 0.25;
 export const CANNON_MAX_RADIUS = 0.6;
 export const CANNON_EXIT_GAP = 0.3;
 /**
- * レースでは大砲の弾ごとに、速さを ±CANNON_SPEED_JITTER の割合、向きを ±CANNON_ANGLE_JITTER（rad）の範囲で
- * レースの種から少しずらす。同じ大砲から出たマーブルが同じ線をなぞらず、少しずつ差がつく。
+ * レースでは大砲の弾ごとに、速さを ±CANNON_SPEED_JITTER の範囲で CANNON_SPEED_STEP 刻みにずらす
+ * （−3.0%, −2.9%, …, +3.0% の 61 段階から、レースの種で一様に選ぶ）。向きはずらさない。
+ * 同じ大砲から出たマーブルに少しずつ差がつく。コードの固定値で、遊ぶ人が変える設定はない。
  */
-export const CANNON_SPEED_JITTER = 0.05;
-export const CANNON_ANGLE_JITTER = 0.035;
+export const CANNON_SPEED_JITTER = 0.03;
+export const CANNON_SPEED_STEP = 0.001;
 export const FAN_RANGE = 4;
 export const FAN_ACCEL = 48;
 export const PART_MIN_SIZE = 0.2;

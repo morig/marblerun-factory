@@ -1,11 +1,11 @@
 import type { Collider, RigidBody, World } from '@dimforge/rapier2d-compat';
 import {
-  CANNON_ANGLE_JITTER,
   CANNON_COOLDOWN,
   CANNON_EXIT_GAP,
   CANNON_MAX_RADIUS,
   CANNON_SPEED,
   CANNON_SPEED_JITTER,
+  CANNON_SPEED_STEP,
   FAN_ACCEL,
   FAN_RANGE,
   FIXED_DT,
@@ -60,6 +60,17 @@ export function cannonIntakeCenter(part: ForcePart): Vec2 {
 }
 
 /** 大砲の砲口の先（世界座標）。撃たれた物体はここへ移される。 */
+/**
+ * 大砲の弾の速さ。rng があれば CANNON_SPEED を ±CANNON_SPEED_JITTER の範囲で CANNON_SPEED_STEP 刻みにずらす
+ * （61 段階を一様に。rng を 1 回だけ使う）。なければ CANNON_SPEED のまま。向きは変えない。
+ */
+export function cannonShotSpeed(rng?: () => number): number {
+  if (!rng) return CANNON_SPEED;
+  const n = Math.round(CANNON_SPEED_JITTER / CANNON_SPEED_STEP);
+  const k = Math.min(2 * n, Math.floor(rng() * (2 * n + 1))) - n;
+  return CANNON_SPEED * (1 + k * CANNON_SPEED_STEP);
+}
+
 export function cannonMuzzlePoint(part: ForcePart): Vec2 {
   return localToWorld(part, { x: part.w / 2 + CANNON_EXIT_GAP, y: 0 });
 }
@@ -221,17 +232,6 @@ export class ForceSystem {
     }
   }
 
-  /** 大砲の弾の速度。rng があれば、速さと向きを ±JITTER の範囲で一様にずらす。 */
-  private shotVelocity(dir: Vec2): Vec2 {
-    if (!this.rng) return { x: dir.x * CANNON_SPEED, y: dir.y * CANNON_SPEED };
-    const spread = (): number => (this.rng!() * 2 - 1);
-    const speed = CANNON_SPEED * (1 + spread() * CANNON_SPEED_JITTER);
-    const turn = spread() * CANNON_ANGLE_JITTER;
-    const c = Math.cos(turn);
-    const s = Math.sin(turn);
-    return { x: (dir.x * c - dir.y * s) * speed, y: (dir.x * s + dir.y * c) * speed };
-  }
-
   private shoot(cannon: Cannon): void {
     const { part, intake } = cannon;
     for (const body of this.overlapping(cannon.sensor)) {
@@ -241,7 +241,8 @@ export class ForceSystem {
       if (circumradius(body) > CANNON_MAX_RADIUS || this.nailed.has(body.handle)) continue;
       if (!this.claim(part.id, body, CANNON_COOLDOWN_STEPS)) continue;
       body.setTranslation(cannon.muzzle, true);
-      body.setLinvel(this.shotVelocity(cannon.dir), true);
+      const speed = cannonShotSpeed(this.rng);
+      body.setLinvel({ x: cannon.dir.x * speed, y: cannon.dir.y * speed }, true);
       body.setAngvel(0, true);
       this.pending.push({ partId: part.id, kind: 'cannon' });
     }
