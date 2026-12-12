@@ -14,7 +14,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "trace": "node scripts/trace.mjs",
-    "check": "tsc --noEmit && vitest run && node scripts/trace.mjs"
+    "check": "tsc --noEmit && vitest run && node scripts/trace.mjs --strict"
   },
   "dependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
