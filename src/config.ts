@@ -39,6 +39,7 @@ export const SNAP_LIFT_STEP = 0.02;
 export const GHOST_SECONDS = 2;
 export const GHOST_POS_EPS = 0.05;
 export const GHOST_ANGLE_EPS = (3 * Math.PI) / 180;
+export const GHOST_ALPHA = 0.35;
 export const UNDO_LIMIT = 50;
 export const AUTOSAVE_DELAY_MS = 500;
 export const CAMERA_PADDING = 1.5;
@@ -51,11 +52,18 @@ export const CAMERA_LOOKAHEAD = 0.3;
 export const CAMERA_LOOKAHEAD_MAX = 0.25;
 export const TRAIL_FRAMES = 8;
 export const TRAIL_MIN_SPEED = 6;
+/** 背景の模様の間隔（u）。点は 1u ごと、線は 4u ごと。世界座標に固定する。 */
+export const GRID_DOT = 1;
+export const GRID_LINE = 4;
+export const THUMB_MARGIN = 1;
+export const THUMB_JPEG_QUALITY = 0.7;
 export const RESULT_DELAY_SECONDS = 1.5;
 export const DRAG_THRESHOLD_PX = 6;
 export const HANDLE_HIT_PX = 28;
 export const PART_HIT_TOLERANCE_PX = 10;
 export const ROTATE_HANDLE_OFFSET_PX = 36;
+export const SELECTION_PAD_PX = 4;
+export const TRASH_OFFSET_PX = 28;
 export const HIT_MIN_INTERVAL_MS = 80;
 export const HIT_MAX_PER_SECOND = 12;
 export const START_POS = { x: 80, y: 3 };
@@ -67,3 +75,23 @@ export const DEFAULT_SIZES = {
 } as const;
 export const ELLIPSE_SEGMENTS = 32;
 export const BALL_EPSILON = 1e-9;
+/**
+ * 描画の見た目の数値（render/ が使う。色は render/textures.ts）。
+ * px は画面の CSS px、u は世界の長さ、単位のない小数は部品の幅・高さに対する割合、alpha は不透明度。
+ */
+export const LOOK = {
+  outlinePx: 1.5,
+  warnPx: 24,
+  previewAlpha: 0.8,
+  rejectedPx: 2.5,
+  grid: { dotPx: 2, linePx: 1 },
+  wood: { tilePx: 16, tileU: 0.25, stripeRatio: 0.25 },
+  nail: { minPx: 4, radiusU: 0.12, innerRatio: 0.4 },
+  spring: { plate: 0.2, base: 0.2, coils: 3, amplitude: 0.35, plateCorner: 0.3, coilPx: 2 },
+  cannon: { corner: 0.3, muzzleInset: 0.15, muzzleWidth: 0.12, muzzleHeight: 0.38, hub: 0.32 },
+  fan: { corner: 0.15, rotor: 0.42, blades: 4, blade: 0.8, bladeGap: 0.2, windRows: [-0.3, 0, 0.3], windDash: [0.3, 0.25], windPx: 1.5, windAlpha: 0.8 },
+  marker: { corner: 0.15, iconU: 1, iconMinPx: 12 },
+  marble: { minPx: 3, edgeRatio: 0.12, edgeMinPx: 1, streakRadius: 0.55, streakSweep: 0.8 * Math.PI, streakWidth: 0.28 },
+  trail: { alpha: 0.4, shrink: 0.5 },
+  selection: { dash: [4, 3], linePx: 1.5, cornerPx: 10, rotateRadiusPx: 12, trashRadiusPx: 14, iconPx: 16, nailRingGapPx: 3, nailRingPx: 3 },
+} as const;

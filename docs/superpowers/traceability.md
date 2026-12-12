@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 33
+要件: 60、抜け: 28
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -10,7 +10,7 @@
 | REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし） | DES-12 | 13 | - | - |
 | REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | - | MC-10 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | - | MC-01, MC-02 |
-| REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/sim/ghosts.test.ts` | MC-01 |
+| REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/render/view.test.ts`, `tests/sim/ghosts.test.ts` | MC-01 |
 | AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/model/geometry.test.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
@@ -37,13 +37,13 @@
 | REQ-PRT-12 | 全部品の素材は同じ（摩擦、弾み具合は一律） | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PRT-13 | くぎのない自由部品は重力で落ちる。一番下の部品より下まで落ちたら消える（改訂1: 広いコースでは「コースの下端」を一番下の部品の下端とする）。床の上で倒れたドミノはそのまま残る。倒れた部品が道を塞ぐ問題はコースの作り方で避ける（子どもの工夫に任せる。将来見直す可能性あり） | DES-03, DES-05 | 4, 8b | `tests/model/course.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-14 | 重さのバランスは「マーブルが当たれば、自由部品のドミノが倒れる」ことを満たすこと | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
-| REQ-CRS-01 | 横向き。コースは横にも縦にも広い2Dの世界で、上下左右にスクロールして作る（改訂1） | DES-02, DES-11, DES-15 | 10, 15 | - | MC-14 |
-| REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts` | MC-14 |
-| REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts` | - |
+| REQ-CRS-01 | 横向き。コースは横にも縦にも広い2Dの世界で、上下左右にスクロールして作る（改訂1） | DES-02, DES-11, DES-15 | 10, 15 | `tests/render/view.test.ts` | MC-14 |
+| REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts`, `tests/render/view.test.ts` | MC-14 |
+| REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts`, `tests/render/view.test.ts` | - |
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
 | REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | - | - |
-| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | - | - |
+| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/render/view.test.ts` | - |
 | REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
@@ -73,7 +73,6 @@
 - REQ-ENV-01: 自動テストも手動確認もない
 - REQ-EDT-01: 自動テストも手動確認もない
 - REQ-EDT-02: 自動テストも手動確認もない
-- REQ-EDT-03: 自動テストも手動確認もない
 - REQ-RAC-02: 自動テストも手動確認もない
 - REQ-RAC-03: 自動テストも手動確認もない
 - REQ-RAC-04: 自動テストも手動確認もない
@@ -82,7 +81,6 @@
 - REQ-RAC-09: 自動テストも手動確認もない
 - DES-01: モジュールのファイルがない: src/app/router.ts
 - DES-11: モジュールのファイルがない: src/editor/gestures.ts
-- DES-11: モジュールのファイルがない: src/render/handles.ts
 - DES-11: モジュールのファイルがない: src/editor/controller.ts
 - DES-12: モジュールのファイルがない: src/app/copy.ts
 - DES-12: モジュールのファイルがない: src/app/listScreen.ts
@@ -93,9 +91,6 @@
 - DES-13: モジュールのファイルがない: src/race/camera.ts
 - DES-14: モジュールのファイルがない: src/race/loop.ts
 - DES-14: モジュールのファイルがない: src/app/raceScreen.ts
-- DES-15: モジュールのファイルがない: src/render/view.ts
-- DES-15: モジュールのファイルがない: src/render/textures.ts
-- DES-15: モジュールのファイルがない: src/render/renderer.ts
 - DES-16: モジュールのファイルがない: src/audio/sound.ts
 - DES-17: モジュールのファイルがない: src/storage/repository.ts
 - DES-17: モジュールのファイルがない: src/storage/autosave.ts
