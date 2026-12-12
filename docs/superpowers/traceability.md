@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 59、抜け: 56
+要件: 59、抜け: 50
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -19,7 +19,7 @@
 | REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | - | MC-06 |
 | REQ-TEC-03 | 将来、ストア向けアプリ化（例: Capacitor で包む）やログイン・課金を後付けできる構造にする | DES-17 | 12, 20 | - | MC-07 |
 | REQ-PHY-01 | 部品に役割はない。すべてただの物体として物理演算し、その結果でマーブルの進む方向が決まる | DES-05 | 4, 20 | `tests/physics/world.test.ts` | MC-11 |
-| REQ-PHY-02 | 例外は「力を出す部品」（ばね、大砲、扇風機）だけ | DES-06 | 5 | - | - |
+| REQ-PHY-02 | 例外は「力を出す部品」（ばね、大砲、扇風機）だけ | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PHY-03 | マーブル同士は衝突しない（すり抜ける）。マーブルと部品は衝突する | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PHY-04 | 動く部品の世界は全マーブルで共通。先頭のマーブルが倒したドミノは、後続のマーブルにとって倒れたまま。マーブル同士の干渉はこの間接的なものだけ | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PHY-05 | 同じ条件なら毎回同じ結果になってよい（決定論的でよい）。ただしスタート位置に微小なランダムを入れ、レースごとに展開が変わるようにする | DES-07 | 6, 16 | - | - |
@@ -27,10 +27,10 @@
 | REQ-PRT-02 | 固定部品（うごかない）: 長方形、円、三角形。灰色の石のような見た目。重力でも衝突でも動かない | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-03 | 自由部品（うごく）: 長方形、円、三角形。木目の見た目。重力と衝突で動く | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/physics/world.test.ts` | - |
-| REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | - | - |
-| REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | - | - |
-| REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | - | - |
-| REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | - | - |
+| REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
+| REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
+| REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
+| REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-09 | スタート: 新しいコースの上部に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 9 | `tests/model/course.test.ts` | - |
 | REQ-PRT-10 | ゴール: 新しいコースの下部に最初から1つ置いてある。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 9 | `tests/model/course.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-11 | すべての部品は、移動、大きさ変更（縦と横を別々に）、回転ができる | DES-03, DES-04 | 2, 3, 15 | `tests/model/course.test.ts`, `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts` | - |
@@ -58,7 +58,7 @@
 | REQ-RAC-07 | 「おわり」ボタン: いつでも押せる。未ゴールのマーブルは順位なし（力部品の間で延々と往復するマーブルへの対策） | DES-07, DES-14 | 6, 16 | - | - |
 | REQ-RAC-08 | 全員がゴールか失格になるか、「おわり」を押すと結果画面。結果画面から「もう一回」（同じコースで、新しい微小ランダムで再レース）か、編集に戻る | DES-12, DES-14 | 16 | - | - |
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | - | - |
-| REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/physics/world.test.ts` | MC-04 |
+| REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | MC-04 |
 | REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | - | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
@@ -71,12 +71,7 @@
 - REQ-GEN-01: 自動テストも手動確認もない
 - REQ-ENV-01: 自動テストも手動確認もない
 - AG-02: 自動テストも手動確認もない
-- REQ-PHY-02: 自動テストも手動確認もない
 - REQ-PHY-05: 自動テストも手動確認もない
-- REQ-PRT-05: 自動テストも手動確認もない
-- REQ-PRT-06: 自動テストも手動確認もない
-- REQ-PRT-07: 自動テストも手動確認もない
-- REQ-PRT-08: 自動テストも手動確認もない
 - REQ-CRS-01: 自動テストも手動確認もない
 - REQ-CRS-04: 自動テストも手動確認もない
 - REQ-EDT-01: 自動テストも手動確認もない
@@ -96,7 +91,6 @@
 - REQ-RAC-08: 自動テストも手動確認もない
 - REQ-RAC-09: 自動テストも手動確認もない
 - DES-01: モジュールのファイルがない: src/app/router.ts
-- DES-06: モジュールのファイルがない: src/physics/forces.ts
 - DES-07: モジュールのファイルがない: src/sim/rng.ts
 - DES-07: モジュールのファイルがない: src/sim/raceSim.ts
 - DES-08: モジュールのファイルがない: src/sim/ghosts.ts

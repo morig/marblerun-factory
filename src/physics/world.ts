@@ -12,8 +12,9 @@ import {
   WALL_TOP,
 } from '../config';
 import { localToWorld } from '../model/geometry';
-import type { Course, Part, Pose, Vec2 } from '../model/types';
+import type { Course, ForceKind, ForcePart, Part, Pose, Vec2 } from '../model/types';
 import { colliderSpec } from './colliders';
+import { ForceSystem, forceSensorBox, isForcePart, type Launch } from './forces';
 import { getRapier, type RapierModule } from './rapier';
 
 /** 1回の step() で起きたこと。 */
@@ -22,8 +23,8 @@ export interface StepEvents {
   hits: { marble: number; speed: number }[];
   /** マーブルがゴールのセンサーに入った。 */
   goalEnters: number[];
-  /** 力部品が発動した（力部品は Task 5 で追加）。 */
-  launches: { partId: string; kind: 'spring' | 'cannon' }[];
+  /** ばね・大砲が発動した。扇風機は毎ステップ働くので数えない。 */
+  launches: Launch[];
 }
 
 export interface MarbleBodyState {
@@ -60,17 +61,16 @@ const FREE_PART_GROUPS = groups(PART, MARBLE | PART | WALL | SENSOR);
 const FIXED_PART_GROUPS = groups(PART, MARBLE | PART);
 const WALL_GROUPS = groups(WALL, MARBLE | PART);
 const GOAL_GROUPS = groups(SENSOR, MARBLE);
+/** 力部品のセンサー。動く物体（マーブルと自由部品）にだけ反応する。 */
+const FORCE_SENSOR_GROUPS = groups(SENSOR, MARBLE | PART);
 
-/**
- * コライダーのハンドルから持ち主を引く表。イベントの振り分けに使う。
- * 力部品のセンサー（Task 5）は kind: 'sensor' の行を足して登録する。
- */
+/** コライダーのハンドルから持ち主を引く表。イベントの振り分けに使う。 */
 type ColliderOwner =
   | { kind: 'marble'; index: number }
   | { kind: 'part'; id: string }
   | { kind: 'wall' }
   | { kind: 'goal' }
-  | { kind: 'sensor'; id: string; role: string };
+  | { kind: 'sensor'; id: string; role: ForceKind };
 
 /** コースの部品1つに対応する剛体と、その付属物。 */
 interface PartBody {
@@ -99,6 +99,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
   private readonly owners = new Map<number, ColliderOwner>();
   private readonly parts = new Map<string, PartBody>();
   private readonly marbles = new Map<number, MarbleEntry>();
+  private readonly forces: ForceSystem;
   /** 自由部品の中心がこの y を超えたら消す。 */
   private readonly partFloorY: number;
 
@@ -107,6 +108,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
     this.world = new R.World({ x: 0, y: GRAVITY });
     this.world.timestep = FIXED_DT;
     this.queue = new R.EventQueue(true);
+    this.forces = new ForceSystem(this.world);
     this.partFloorY = course.height + PART_OUT_MARGIN;
     this.addWalls(course);
     for (const part of course.parts) this.addPart(part);
@@ -148,6 +150,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
       owner = { kind: 'part', id: part.id };
     }
     const main = this.attach(desc, body, owner);
+    if (isForcePart(part)) this.addForceSensor(part, body);
 
     const anchors: RigidBody[] = [];
     if (part.kind === 'shape' && free) {
@@ -160,6 +163,20 @@ class RapierPhysicsWorld implements PhysicsWorld {
       }
     }
     this.parts.set(part.id, { body, free, main, anchors });
+  }
+
+  /** 力部品の本体（固体）に、働きを決めるセンサーを足す。 */
+  private addForceSensor(part: ForcePart, body: RigidBody): void {
+    const R = this.R;
+    const box = forceSensorBox(part);
+    let desc = R.ColliderDesc.cuboid(box.hx, box.hy)
+      .setTranslation(box.x, box.y)
+      .setSensor(true)
+      .setCollisionGroups(FORCE_SENSOR_GROUPS);
+    // ばねは入った瞬間に働く。自由部品はイベントを出さないので、センサー側で受ける。
+    if (part.kind === 'spring') desc = desc.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+    const sensor = this.attach(desc, body, { kind: 'sensor', id: part.id, role: part.kind });
+    this.forces.addSensor(part, sensor);
   }
 
   /** colliderSpec を Rapier の形にする。素材と衝突グループはまだ付けない。 */
@@ -211,6 +228,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
     const entry = this.marbles.get(index);
     if (!entry) return;
     this.owners.delete(entry.colliderHandle);
+    this.forces.forget(entry.body);
     this.world.removeRigidBody(entry.body);
     this.marbles.delete(index);
   }
@@ -257,19 +275,27 @@ class RapierPhysicsWorld implements PhysicsWorld {
 
   step(): StepEvents {
     const events: StepEvents = { hits: [], goalEnters: [], launches: [] };
+    this.forces.beforeStep();
     this.world.step(this.queue);
     this.queue.drainCollisionEvents((h1, h2, started) => {
       if (started) this.collect(h1, h2, events);
     });
+    events.launches = this.forces.takeLaunches();
     this.removeFallenParts();
     return events;
   }
 
-  /** 接触開始1件を、マーブルと相手の組み合わせとして events に振り分ける。 */
+  /** 接触開始1件を events に振り分ける。力部品のセンサーは相手が何でも ForceSystem へ、それ以外はマーブルと相手の組み合わせとして。 */
   private collect(h1: number, h2: number, events: StepEvents): void {
     const a = this.owners.get(h1);
     const b = this.owners.get(h2);
     if (!a || !b) return;
+    const [sensor, entered] = a.kind === 'sensor' ? [a, b] : [b, a];
+    if (sensor.kind === 'sensor') {
+      const body = this.bodyOf(entered);
+      if (body) this.forces.onSensorEnter(sensor.id, sensor.role, body);
+      return;
+    }
     const [marble, other] = a.kind === 'marble' ? [a, b] : [b, a];
     if (marble.kind !== 'marble') return;
     if (other.kind === 'goal') {
@@ -280,11 +306,19 @@ class RapierPhysicsWorld implements PhysicsWorld {
     }
   }
 
+  /** 持ち主の剛体。マーブルか部品だけ。 */
+  private bodyOf(owner: ColliderOwner): RigidBody | undefined {
+    if (owner.kind === 'marble') return this.marbles.get(owner.index)?.body;
+    if (owner.kind === 'part') return this.parts.get(owner.id)?.body;
+    return undefined;
+  }
+
   /** コースの下へ落ちた自由部品を、剛体・アンカー・表の行ごと消す（REQ-PRT-13）。 */
   private removeFallenParts(): void {
     for (const [id, entry] of this.parts) {
       if (!entry.free || entry.body.translation().y <= this.partFloorY) continue;
       for (let i = 0; i < entry.body.numColliders(); i++) this.owners.delete(entry.body.collider(i).handle);
+      this.forces.forget(entry.body);
       this.world.removeRigidBody(entry.body); // コライダーとジョイントも一緒に消える
       for (const anchor of entry.anchors) this.world.removeRigidBody(anchor);
       this.parts.delete(id);
