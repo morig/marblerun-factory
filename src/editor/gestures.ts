@@ -132,13 +132,15 @@ export class GestureRecognizer {
   }
 }
 
-/** 同じ優先度の中では近いほうが勝つ。優先度は 🗑 → ↻ → 四すみ。 */
-const HANDLE_PRIORITY: ReadonlyArray<readonly HandleId[]> = [['trash'], ['rotate'], ['nw', 'ne', 'sw', 'se']];
+/** ハンドルがまったく同じ近さのときの順（DES-11: 🗑 → ↻ → 四すみ）。 */
+const HANDLE_TIE_ORDER: readonly HandleId[] = ['trash', 'rotate', 'nw', 'ne', 'sw', 'se'];
 
 /**
- * 指（画面座標 p）が何に触れたか。優先順は、選択中の部品のハンドル（🗑 → ↻ → 四すみ）→ くぎ → 部品 → 何もない所（DES-11, AG-01）。
+ * 指（画面座標 p）が何に触れたか。優先順は、選択中の部品のハンドル → くぎ → 部品 → 何もない所（DES-11, AG-01）。
  * ハンドルとくぎは画面上の HANDLE_HIT_PX 以内。部品は輪郭から PART_HIT_TOLERANCE_PX 以内（世界座標の u に直して測る）。
- * 同じ優先度の中で複数が範囲に入るときは近いものを選ぶ。くぎは選択の有無によらずどの部品のものも対象。
+ * ハンドル（🗑・↻・四すみ）は1つの優先度で、複数が範囲に入るときは指にいちばん近いものを選ぶ。🗑 は右上の角から約 40px
+ * しかなく、順番だけで決めると、角を引っぱるつもりの指が 🗑 に取られて部品を消してしまうため。まったく同じ近さのときだけ
+ * 🗑 → ↻ → 四すみの順。くぎも近いものが勝ち、選択の有無によらずどの部品のものも対象。
  */
 export function hitTestEditor(
   course: Course,
@@ -150,18 +152,16 @@ export function hitTestEditor(
   const selected = selection?.kind === 'part' ? findPart(course, selection.partId) : undefined;
   if (selected) {
     const positions = handlePositions(selected, view, vp);
-    for (const level of HANDLE_PRIORITY) {
-      let best: HandleId | undefined;
-      let bestDistance = Infinity;
-      for (const id of level) {
-        const d = distance(positions[id], p);
-        if (d <= HANDLE_HIT_PX && d < bestDistance) {
-          best = id;
-          bestDistance = d;
-        }
+    let best: HandleId | undefined;
+    let bestDistance = Infinity;
+    for (const id of HANDLE_TIE_ORDER) {
+      const d = distance(positions[id], p);
+      if (d <= HANDLE_HIT_PX && d < bestDistance) {
+        best = id;
+        bestDistance = d;
       }
-      if (best) return { kind: 'handle', handle: best, partId: selected.id };
     }
+    if (best) return { kind: 'handle', handle: best, partId: selected.id };
   }
 
   let nail: HitTarget | undefined;

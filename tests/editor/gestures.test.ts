@@ -327,31 +327,86 @@ describe('hitTestEditor', () => {
     expect(hitTestEditor(c, { kind: 'part', partId: 'gone' }, v, vp, h.rotate)).toEqual(empty);
   });
 
-  it('[AG-01] the priority is trash, then rotate, then the corners, even when a lower one is nearer', () => {
+  describe('the handle nearest to the touch wins', () => {
     // A small part: its handles sit close together, so one touch is within 28px of several of them.
     const c = course([fixed('rect', 4.5, 10, 0.2, 0.2, 0, 'p')]);
     const sel = { kind: 'part', partId: 'p' } as const;
     const h = handlePositions(findPart(c, 'p')!, v, vp);
-    const between = (a: { x: number; y: number }, b: { x: number; y: number }, fromA: number) => {
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
+    type P = { x: number; y: number };
+    const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);
+    const toward = (a: P, b: P, fromA: number): P => {
+      const len = dist(a, b);
       return { x: a.x + ((b.x - a.x) / len) * fromA, y: a.y + ((b.y - a.y) / len) * fromA };
     };
-    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
-    const nearNe = between(h.ne, h.trash, 14); // 14px from ne, so about 25px from the trash
-    expect(dist(nearNe, h.ne)).toBeLessThan(dist(nearNe, h.trash));
-    expect(dist(nearNe, h.trash)).toBeLessThan(28);
-    expect(hitTestEditor(c, sel, v, vp, nearNe)).toMatchObject({ handle: 'trash' });
+    it('[AG-01] a touch nearer to the ne corner than to the trash resizes, though the trash is in range too', () => {
+      const p = toward(h.ne, h.trash, 14);
+      expect(dist(p, h.ne)).toBeLessThan(dist(p, h.trash));
+      expect(dist(p, h.trash)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, p)).toEqual({ kind: 'handle', handle: 'ne', partId: 'p' });
+    });
 
-    const nearNeFromRotate = between(h.rotate, h.ne, 20); // 20px from rotate, nearer to ne than that
-    expect(dist(nearNeFromRotate, h.ne)).toBeLessThan(dist(nearNeFromRotate, h.rotate));
-    expect(dist(nearNeFromRotate, h.ne)).toBeLessThan(28);
-    expect(hitTestEditor(c, sel, v, vp, nearNeFromRotate)).toMatchObject({ handle: 'rotate' });
+    it('[AG-01] a touch nearer to the trash than to the ne corner deletes', () => {
+      const p = toward(h.trash, h.ne, 14);
+      expect(dist(p, h.trash)).toBeLessThan(dist(p, h.ne));
+      expect(dist(p, h.ne)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, p)).toEqual({ kind: 'handle', handle: 'trash', partId: 'p' });
+    });
 
-    const nearRotate = between(h.rotate, h.trash, 14); // nearer to rotate, still within range of the trash
-    expect(dist(nearRotate, h.rotate)).toBeLessThan(dist(nearRotate, h.trash));
-    expect(dist(nearRotate, h.trash)).toBeLessThan(28);
-    expect(hitTestEditor(c, sel, v, vp, nearRotate)).toMatchObject({ handle: 'trash' });
+    it('[AG-01] a touch nearer to a corner than to the rotate handle resizes, and the mirror case rotates', () => {
+      const nearNe = toward(h.ne, h.rotate, 14);
+      expect(dist(nearNe, h.ne)).toBeLessThan(dist(nearNe, h.rotate));
+      expect(dist(nearNe, h.rotate)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, nearNe)).toMatchObject({ handle: 'ne' });
+      const nearRotate = toward(h.rotate, h.ne, 14);
+      expect(dist(nearRotate, h.rotate)).toBeLessThan(dist(nearRotate, h.ne));
+      expect(dist(nearRotate, h.ne)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, nearRotate)).toMatchObject({ handle: 'rotate' });
+    });
+
+    it('[AG-01] a touch nearer to the rotate handle than to the trash rotates', () => {
+      const p = toward(h.rotate, h.trash, 14);
+      expect(dist(p, h.rotate)).toBeLessThan(dist(p, h.trash));
+      expect(dist(p, h.trash)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, p)).toMatchObject({ handle: 'rotate' });
+    });
+  });
+
+  describe('handles at exactly the same distance go in the order trash, rotate, nw, ne, sw, se', () => {
+    // Numbers that are exact in floating point, so that the distances really are equal: a 360px-high canvas gives
+    // 40px per u, so a 0.25u part has its corners 5 + 4 (selection padding) = 9px from the centre (400, 180).
+    const exactVp = { width: 800, height: 360 };
+    const exactView = { cx: 4.5, cy: 10, zoom: 1 };
+    const c = course([fixed('rect', 4.5, 10, 0.25, 0.25, 0, 'p')]);
+    const sel = { kind: 'part', partId: 'p' } as const;
+    const centre = { x: 400, y: 180 };
+    const h = handlePositions(findPart(c, 'p')!, exactView, exactVp);
+    const at = (dx: number, dy: number) => ({ x: centre.x + dx, y: centre.y + dy });
+
+    it('[AG-01] the handles sit where the numbers above say', () => {
+      expect(h.ne).toEqual(at(9, -9));
+      expect(h.nw).toEqual(at(-9, -9));
+      expect(h.trash).toEqual(at(37, -37));
+      expect(h.rotate).toEqual(at(0, -45));
+    });
+
+    it('[AG-01] a tie between the trash and the ne corner goes to the trash', () => {
+      const p = at(23, -23); // 14*sqrt(2) = 19.8px from each; the rotate handle is 31.8px away
+      expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.trash.x, p.y - h.trash.y));
+      expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'trash', partId: 'p' });
+    });
+
+    it('[AG-01] a tie between the rotate handle and the ne corner goes to the rotate handle', () => {
+      const p = at(4.5, -27); // equally far from rotate and ne; nw is farther and the trash is out of range
+      expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.rotate.x, p.y - h.rotate.y));
+      expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'rotate', partId: 'p' });
+    });
+
+    it('[AG-01] a tie between the nw and ne corners goes to nw', () => {
+      const p = at(0, -9);
+      expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.nw.x, p.y - h.nw.y));
+      expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'nw', partId: 'p' });
+    });
   });
 
   it('[AG-01] among the four corners the nearest one wins', () => {
