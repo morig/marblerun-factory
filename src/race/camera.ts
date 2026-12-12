@@ -25,6 +25,15 @@ function clamp(v: number, limit: number): number {
   return Math.min(limit, Math.max(-limit, v));
 }
 
+function isFiniteView(v: CameraView): boolean {
+  return Number.isFinite(v.cx) && Number.isFinite(v.cy) && Number.isFinite(v.zoom);
+}
+
+/** 非有限の速度は 0 として扱う。 */
+function finiteOrZero(v: number): number {
+  return Number.isFinite(v) ? v : 0;
+}
+
 /**
  * レースカメラ（DES-13）。走行中のマーブル全員を映し、進む先を少し広く映し、最初のゴールのあと 2 秒はゴールを映し、
  * 指で動かされたら 3 秒だけ手を引く。
@@ -42,7 +51,9 @@ export class RaceCamera {
     private readonly bounds: Aabb,
     initial: CameraView,
   ) {
-    this.current = clampView(initial, vp, bounds, RACE_ZOOM);
+    // 画面の大きさがまだ 0 などで丸められないときは、初期の表示のまま（NaN にしない）
+    const clamped = clampView(initial, vp, bounds, RACE_ZOOM);
+    this.current = isFiniteView(clamped) ? clamped : { ...initial };
   }
 
   get mode(): 'auto' | 'goal' | 'manual' {
@@ -59,10 +70,13 @@ export class RaceCamera {
     if (this.currentMode === 'goal') {
       return this.clamp({ cx: frame.goal.x, cy: frame.goal.y, zoom: RACE_ZOOM[1] });
     }
-    return this.autoTarget(frame.marbles.filter((m) => m.active));
+    // 位置が非有限のマーブルは数えない（1 個の NaN でカメラ全体を壊さない）
+    return this.autoTarget(frame.marbles.filter((m) => m.active && Number.isFinite(m.x) && Number.isFinite(m.y)));
   }
 
-  update(dt: number, frame: CameraFrame): CameraView {
+  update(dtSeconds: number, frame: CameraFrame): CameraView {
+    // 非有限・負の経過時間は 0 として扱う（タイマーが止まったり、目標から遠ざかったりしない）
+    const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 0;
     if (frame.firstFinishSeen && !this.holdStarted) {
       this.holdStarted = true;
       if (this.currentMode !== 'manual') {
@@ -90,6 +104,7 @@ export class RaceCamera {
 
   /** 指のドラッグ。中身が指についてくるので、中心は指と逆向きに動く。 */
   manualPan(dxPx: number, dyPx: number): void {
+    if (!Number.isFinite(dxPx) || !Number.isFinite(dyPx)) return;
     const s = baseScale(this.vp) * this.current.zoom;
     this.current = this.clamp({
       cx: this.current.cx - dxPx / s,
@@ -101,6 +116,8 @@ export class RaceCamera {
 
   /** 指のピンチ。centerPx の下の世界の点が画面上で動かないように拡大・縮小する。 */
   manualPinch(scale: number, centerPx: Vec2): void {
+    const valid = Number.isFinite(scale) && scale > 0 && Number.isFinite(centerPx.x) && Number.isFinite(centerPx.y);
+    if (!valid) return;
     const anchor = screenToWorld(centerPx, this.current, this.vp);
     const zoom = Math.min(RACE_ZOOM[1], Math.max(RACE_ZOOM[0], this.current.zoom * scale));
     const s = baseScale(this.vp) * zoom;
@@ -117,8 +134,10 @@ export class RaceCamera {
     this.manualElapsed = 0;
   }
 
+  /** 範囲に収める。計算が非有限になった（画面の大きさが 0 など）ときは、今の表示のまま。 */
   private clamp(view: CameraView): CameraView {
-    return clampView(view, this.vp, this.bounds, RACE_ZOOM);
+    const clamped = clampView(view, this.vp, this.bounds, RACE_ZOOM);
+    return isFiniteView(clamped) ? clamped : { ...this.current };
   }
 
   private autoTarget(active: Marble[]): CameraView {
@@ -145,7 +164,7 @@ export class RaceCamera {
     // 先読み: 映している群れの平均速度 × 0.3 秒だけ進む先へ。見える幅・高さの 1/4 まで
     const size = visibleSize(this.vp, zoom);
     const mean = (pick: (m: Marble) => number): number =>
-      framed.reduce((sum, m) => sum + pick(m), 0) / framed.length;
+      framed.reduce((sum, m) => sum + finiteOrZero(pick(m)), 0) / framed.length;
     return this.clamp({
       cx: center.x + clamp(mean((m) => m.vx) * CAMERA_LOOKAHEAD, size.w * CAMERA_LOOKAHEAD_MAX),
       cy: center.y + clamp(mean((m) => m.vy) * CAMERA_LOOKAHEAD, size.h * CAMERA_LOOKAHEAD_MAX),
@@ -153,17 +172,28 @@ export class RaceCamera {
     });
   }
 
-  /** 各マーブルを中心にした窓のうち、入るマーブルが最も多いもの。同数なら中心が下（先へ進んだ側）。active は 1 つ以上。 */
+  /**
+   * zoom で見える窓（縦横）に入るマーブルが最も多い群れ。同数なら群れの中心が下（先へ進んだ側）。active は 1 つ以上。
+   * 窓は「左端がどれかのマーブルの x、上端がどれかのマーブルの y」のものを調べる。窓を各マーブルの真ん中に置くと、
+   * 窓にぎりぎり入る群れ（例: 縦に 16u 離れた 2 個）の片方を落とすため。映す中心は、群れの外接矩形の中心
+   * （群れの広がりは窓以下なので、全員が入る）。
+   */
   private largestCluster(active: Marble[], zoom: number): { center: Vec2; members: Marble[] } {
     const size = visibleSize(this.vp, zoom);
-    const windows = active.map((c) => ({
-      center: { x: c.x, y: c.y },
-      members: active.filter((m) => Math.abs(m.x - c.x) <= size.w / 2 && Math.abs(m.y - c.y) <= size.h / 2),
-    }));
-    return windows.reduce((best, w) =>
-      w.members.length > best.members.length ||
-      (w.members.length === best.members.length && w.center.y > best.center.y)
-        ? w
+    const middle = (values: number[]): number => (Math.min(...values) + Math.max(...values)) / 2;
+    const clusters = active.flatMap((left) =>
+      active.map((top) => {
+        const members = active.filter(
+          (m) => m.x >= left.x && m.x <= left.x + size.w && m.y >= top.y && m.y <= top.y + size.h,
+        );
+        return { members, center: { x: middle(members.map((m) => m.x)), y: middle(members.map((m) => m.y)) } };
+      }),
+    );
+    // left = top = 同じマーブルの窓には少なくとも 1 個入るので、空の窓は最大にならない
+    return clusters.reduce((best, c) =>
+      c.members.length > best.members.length ||
+      (c.members.length === best.members.length && c.center.y > best.center.y)
+        ? c
         : best,
     );
   }

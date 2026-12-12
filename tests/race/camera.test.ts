@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CAMERA_LOOKAHEAD,
   CAMERA_LOOKAHEAD_MAX,
+  GOAL_HOLD_SECONDS,
   MANUAL_CAMERA_TIMEOUT,
   RACE_ZOOM,
 } from '../../src/config';
@@ -53,6 +54,43 @@ describe('RaceCamera', () => {
     const cam = mk();
     const t = cam.target(f(ms([[80, 40]], false)));
     expect(t).toEqual({ cx: 80, cy: 8, zoom: 1 });
+  });
+
+  it('[REQ-RAC-02] a cluster that fits the minimum-zoom window is framed whole, not cut at the marble-centred window', () => {
+    const cam = mk();
+    const inView = (t: { cx: number; cy: number; zoom: number }, pts: [number, number][]) => {
+      const s = visibleSize(vp, t.zoom);
+      for (const [x, y] of pts) {
+        expect(x).toBeGreaterThanOrEqual(t.cx - s.w / 2);
+        expect(x).toBeLessThanOrEqual(t.cx + s.w / 2);
+        expect(y).toBeGreaterThanOrEqual(t.cy - s.h / 2);
+        expect(y).toBeLessThanOrEqual(t.cy + s.h / 2);
+      }
+    };
+    // 縦に 16u 離れた 2 個: 余白つきでは zoom 0.5 に入らないが、窓（縦 18u）には両方入る
+    const pair: [number, number][] = [[80, 60], [80, 76]];
+    const tp = cam.target(f(ms(pair)));
+    expect(tp.zoom).toBe(RACE_ZOOM[0]);
+    inView(tp, pair);
+    // 横に 36u 離れた 2 個（窓の横は約 39u）
+    const wide: [number, number][] = [[60, 60], [96, 60]];
+    const tw = cam.target(f(ms(wide)));
+    expect(tw.zoom).toBe(RACE_ZOOM[0]);
+    inView(tw, wide);
+    // 17u に散らばった 4 個と、遠くの 1 個
+    const four: [number, number][] = [[80, 60], [80, 66], [80, 72], [80, 77]];
+    const t4 = cam.target(f(ms([...four, [80, 150]])));
+    expect(t4.zoom).toBe(RACE_ZOOM[0]);
+    inView(t4, four);
+    expect(t4.cy).toBeLessThan(100);
+  });
+
+  it('[REQ-RAC-02] the target does not lurch when the spread passes the minimum-zoom limit', () => {
+    const cam = mk();
+    const vertical = (spread: number) => cam.target(f(ms([[80, 60], [80, 60 + spread]])));
+    expect(Math.abs(vertical(15.1).cy - vertical(14.9).cy)).toBeLessThan(0.5);
+    const horizontal = (spread: number) => cam.target(f(ms([[60, 60], [60 + spread, 60]])));
+    expect(Math.abs(horizontal(36.1).cx - horizontal(35.9).cx)).toBeLessThan(0.5);
   });
 
   it('[REQ-RAC-11] the camera looks ahead in the direction the marbles move', () => {
@@ -176,5 +214,106 @@ describe('RaceCamera', () => {
     const t = cam.target(f(ms([[100, 60]])));
     expect(cam.view.cx).toBeCloseTo(t.cx, 3);
     expect(cam.view.cy).toBeCloseTo(t.cy, 3);
+  });
+
+  describe('non-finite input never poisons the camera', () => {
+    const finiteView = (v: { cx: number; cy: number; zoom: number }) => {
+      expect(Number.isFinite(v.cx)).toBe(true);
+      expect(Number.isFinite(v.cy)).toBe(true);
+      expect(Number.isFinite(v.zoom)).toBe(true);
+    };
+    const init = { cx: 80, cy: 8, zoom: 1 };
+
+    it('[AG-04] a degenerate viewport at construction keeps the initial view, and update never makes it NaN', () => {
+      for (const bad of [{ width: 0, height: 0 }, { width: 844, height: 0 }, { width: 0, height: 390 }]) {
+        const cam = new RaceCamera(bad, B, init);
+        expect(cam.view).toEqual(init);
+        cam.update(1 / 60, f(ms([[100, 60]])));
+        cam.manualPan(10, 10);
+        cam.manualPinch(0.8, { x: 10, y: 10 });
+        finiteView(cam.view);
+        finiteView(cam.target(f(ms([[100, 60]]))));
+      }
+    });
+
+    it('[AG-04] a non-finite or negative dt counts as zero', () => {
+      for (const dt of [NaN, Infinity, -1, -Infinity]) {
+        const cam = mk();
+        const before = cam.view;
+        cam.update(dt, f(ms([[100, 60]])));
+        expect(cam.view).toEqual(before);
+        cam.update(dt, f(ms([[100, 60]]), true));
+        expect(cam.mode).toBe('goal');
+        cam.update(GOAL_HOLD_SECONDS, f(ms([[100, 60]]), true));
+        expect(cam.mode).toBe('auto');
+      }
+    });
+
+    it('[REQ-RAC-04][AG-04] a NaN dt cannot freeze the manual timer', () => {
+      const cam = mk();
+      cam.manualPan(0, -50);
+      cam.update(NaN, f(ms([[80, 40]])));
+      expect(cam.mode).toBe('manual');
+      cam.update(MANUAL_CAMERA_TIMEOUT, f(ms([[80, 40]])));
+      expect(cam.mode).toBe('auto');
+    });
+
+    it('[REQ-RAC-02][AG-04] a marble with a non-finite position is skipped, and the camera recovers', () => {
+      const cam = mk();
+      const good = cam.target(f(ms([[100, 60]])));
+      const bad = f([
+        ...ms([[100, 60]]),
+        { x: NaN, y: 30, vx: 0, vy: 0, active: true },
+        { x: 20, y: Infinity, vx: 0, vy: 0, active: true },
+      ]);
+      expect(cam.target(bad)).toEqual(good);
+      cam.update(1 / 60, bad);
+      finiteView(cam.view);
+      for (let i = 0; i < 300; i++) cam.update(1 / 60, f(ms([[100, 60]])));
+      expect(cam.view.cx).toBeCloseTo(good.cx, 3);
+      expect(cam.view.cy).toBeCloseTo(good.cy, 3);
+    });
+
+    it('[REQ-RAC-02][AG-04] only non-finite marbles means no active marble: the view stays', () => {
+      const cam = mk();
+      expect(cam.target(f([{ x: NaN, y: NaN, vx: 0, vy: 0, active: true }]))).toEqual(init);
+    });
+
+    it('[REQ-RAC-11][AG-04] a non-finite velocity counts as zero for the look-ahead', () => {
+      const cam = mk();
+      const still = cam.target(f(ms([[80, 50]])));
+      const t = cam.target(f([{ x: 80, y: 50, vx: NaN, vy: Infinity, active: true }]));
+      expect(t).toEqual(still);
+    });
+
+    it('[AG-04] a non-finite goal does not move the camera', () => {
+      const cam = mk();
+      cam.update(0.1, { marbles: ms([[80, 40]]), goal: { x: NaN, y: NaN }, firstFinishSeen: true });
+      expect(cam.mode).toBe('goal');
+      finiteView(cam.view);
+      finiteView(cam.target({ marbles: [], goal: { x: NaN, y: 1 }, firstFinishSeen: true }));
+    });
+
+    it('[REQ-RAC-04][AG-04] a non-finite or non-positive pinch scale is ignored', () => {
+      for (const scale of [NaN, Infinity, 0, -1]) {
+        const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: 0.8 });
+        const before = cam.view;
+        cam.manualPinch(scale, { x: 400, y: 200 });
+        expect(cam.view).toEqual(before);
+        expect(cam.mode).toBe('auto');
+      }
+      const cam = mk();
+      cam.manualPinch(0.8, { x: NaN, y: 200 });
+      expect(cam.mode).toBe('auto');
+      finiteView(cam.view);
+    });
+
+    it('[REQ-RAC-04][AG-04] a non-finite pan delta is ignored', () => {
+      const cam = mk();
+      cam.manualPan(NaN, 5);
+      cam.manualPan(5, Infinity);
+      expect(cam.view).toEqual(init);
+      expect(cam.mode).toBe('auto');
+    });
   });
 });
