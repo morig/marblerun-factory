@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 28
+要件: 60、抜け: 24
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@
 | AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/model/geometry.test.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
-| AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
+| AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/race/camera.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
 | REQ-TEC-01 | 開発機が Windows。iPhone 向けネイティブアプリのビルドには原則 Mac が必要なので、まずは Web アプリとして作る | DES-01 | 1, 20 | - | MC-08 |
 | REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | - | MC-06 |
 | REQ-TEC-03 | 将来、ストア向けアプリ化（例: Capacitor で包む）やログイン・課金を後付けできる構造にする | DES-17 | 12, 20 | - | MC-07 |
@@ -50,16 +50,16 @@
 | REQ-EDT-07 | 重なり: 自由部品が他の部品と重なる置き方はできないようにする（物理の破綻を防ぐため）。固定部品同士（力部品、スタート、ゴールを含む）は重ねて置ける。石の板を重ねてV字やじょうごを作れるようにするため（設計者の判断） | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
 | REQ-EDT-08 | ゴースト: 部品を置いた・動かした直後に、マーブルなしで約2秒分の物理を裏で試算する。動いてしまう部品があれば、落ち着く先の姿を半透明で表示し ⚠ を付ける。直すか、わざとそのままにするかは子どもが決める | DES-08, DES-15 | 7, 9, 10, 15 | `tests/editor/store.test.ts`, `tests/sim/ghosts.test.ts` | - |
 | REQ-RAC-01 | マーブルは8個。大きさと重さは同じで、色だけが違う | DES-02, DES-07 | 2, 6 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
-| REQ-RAC-02 | カメラ: 走行中（ゴールも失格もしていない）のマーブル全員が入るように、自動で移動・ズームする。広がりすぎてズームの限界を超えたら、一番多くのマーブルが固まっている場所を映す。ゴール・失格したマーブルはカメラの対象から外す。広いコースでは上下左右に追う（改訂1） | DES-13 | 11 | - | - |
-| REQ-RAC-03 | 最初のマーブルがゴールしたら、ゴールの瞬間を約2秒見せてから、残りのマーブルへカメラを移す | DES-13 | 11 | - | - |
-| REQ-RAC-04 | 子どもは指でカメラを動かせる（ドラッグ、ピンチ）。数秒触らなければ自動カメラに戻る | DES-13 | 11, 16 | - | - |
+| REQ-RAC-02 | カメラ: 走行中（ゴールも失格もしていない）のマーブル全員が入るように、自動で移動・ズームする。広がりすぎてズームの限界を超えたら、一番多くのマーブルが固まっている場所を映す。ゴール・失格したマーブルはカメラの対象から外す。広いコースでは上下左右に追う（改訂1） | DES-13 | 11 | `tests/race/camera.test.ts` | - |
+| REQ-RAC-03 | 最初のマーブルがゴールしたら、ゴールの瞬間を約2秒見せてから、残りのマーブルへカメラを移す | DES-13 | 11 | `tests/race/camera.test.ts` | - |
+| REQ-RAC-04 | 子どもは指でカメラを動かせる（ドラッグ、ピンチ）。数秒触らなければ自動カメラに戻る | DES-13 | 11, 16 | `tests/race/camera.test.ts` | - |
 | REQ-RAC-05 | 画面表示: ゴールした順にマーブルの色を並べる。途中順位は出さない（曲がりくねったコースでは先頭の判定が不正確になるため） | DES-12, DES-14 | 16 | - | - |
 | REQ-RAC-06 | 失格: 一番下の部品より下に落ちた（改訂1）/ 10秒間動かない | DES-03, DES-07 | 6, 8b | `tests/model/course.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-07 | 「おわり」ボタン: いつでも押せる。未ゴールのマーブルは順位なし（力部品の間で延々と往復するマーブルへの対策） | DES-07, DES-14 | 6, 16 | `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-08 | 全員がゴールか失格になるか、「おわり」を押すと結果画面。結果画面から「もう一回」（同じコースで、新しい微小ランダムで再レース）か、編集に戻る | DES-12, DES-14 | 16 | - | - |
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | - | - |
 | REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-04 |
-| REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
+| REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/race/camera.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
 | REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | - | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
@@ -73,9 +73,6 @@
 - REQ-ENV-01: 自動テストも手動確認もない
 - REQ-EDT-01: 自動テストも手動確認もない
 - REQ-EDT-02: 自動テストも手動確認もない
-- REQ-RAC-02: 自動テストも手動確認もない
-- REQ-RAC-03: 自動テストも手動確認もない
-- REQ-RAC-04: 自動テストも手動確認もない
 - REQ-RAC-05: 自動テストも手動確認もない
 - REQ-RAC-08: 自動テストも手動確認もない
 - REQ-RAC-09: 自動テストも手動確認もない
@@ -88,7 +85,6 @@
 - DES-12: モジュールのファイルがない: src/app/raceScreen.ts
 - DES-12: モジュールのファイルがない: src/app/resultOverlay.ts
 - DES-12: モジュールのファイルがない: src/app/style.css
-- DES-13: モジュールのファイルがない: src/race/camera.ts
 - DES-14: モジュールのファイルがない: src/race/loop.ts
 - DES-14: モジュールのファイルがない: src/app/raceScreen.ts
 - DES-16: モジュールのファイルがない: src/audio/sound.ts
