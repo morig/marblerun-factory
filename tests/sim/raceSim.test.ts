@@ -37,6 +37,16 @@ describe('RaceSim', () => {
     a.forEach((p, i) => { expect(Math.abs(p.x - (4.5 + (i - 3.5) * 0.6))).toBeLessThanOrEqual(0.01); expect(Math.abs(p.y - 2)).toBeLessThanOrEqual(0.01); });
     expect(spawnPositions(start, mulberry32(2))).not.toEqual(a);
   });
+  it('[REQ-PRT-07][REQ-PHY-05] the race hands its rng to the physics, so cannon shots draw from the race seed', () => {
+    // The start sits above a cannon's intake: the middle marbles drop into it and are fired.
+    const base = mulberry32(3); let calls = 0;
+    const rng = (): number => { calls += 1; return base(); };
+    const sim = new RaceSim(course([force('cannon', 4.5, 6, 0, 'c')]), { rng });
+    const afterSpawn = calls;
+    const launches = steps(sim, 240).filter((e) => e.type === 'launch' && e.kind === 'cannon').length;
+    expect(launches).toBeGreaterThan(0);
+    expect(calls).toBeGreaterThan(afterSpawn);
+  });
   it('[REQ-PHY-05] the same seed gives an identical race', () => {
     const c = course([fixed('rect', 4.5, 8, 6, 0.2, 0.3), fixed('circle', 3, 14, 0.8, 0.8)]);
     const a = new RaceSim(c, { rng: mulberry32(42) }), b = new RaceSim(c, { rng: mulberry32(42) });

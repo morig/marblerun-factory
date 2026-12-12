@@ -94,8 +94,9 @@ interface MarbleEntry {
   speedBefore: number;
 }
 
-export function buildWorld(course: Course): PhysicsWorld {
-  return new RapierPhysicsWorld(course);
+/** rng はレースの乱数。大砲の弾をレースの種から少しずらすのに使う（ForceSystem）。なければずらさない。 */
+export function buildWorld(course: Course, opts: { rng?: () => number } = {}): PhysicsWorld {
+  return new RapierPhysicsWorld(course, opts.rng);
 }
 
 class RapierPhysicsWorld implements PhysicsWorld {
@@ -109,12 +110,12 @@ class RapierPhysicsWorld implements PhysicsWorld {
   /** 自由部品の中心がこの y を超えたら消す。一番下の部品の下端の PART_OUT_MARGIN 下（REQ-PRT-13）。 */
   private readonly partFloorY: number;
 
-  constructor(course: Course) {
+  constructor(course: Course, rng?: () => number) {
     const R = this.R;
     this.world = new R.World({ x: 0, y: GRAVITY });
     this.world.timestep = FIXED_DT;
     this.queue = new R.EventQueue(true);
-    this.forces = new ForceSystem(this.world);
+    this.forces = new ForceSystem(this.world, rng);
     this.partFloorY = courseBottom(course) + PART_OUT_MARGIN;
     this.addWalls(course);
     for (const part of course.parts) this.addPart(part);

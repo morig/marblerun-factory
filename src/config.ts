@@ -28,6 +28,12 @@ export const CANNON_SPEED = 23;
 export const CANNON_COOLDOWN = 0.25;
 export const CANNON_MAX_RADIUS = 0.6;
 export const CANNON_EXIT_GAP = 0.3;
+/**
+ * レースでは大砲の弾ごとに、速さを ±CANNON_SPEED_JITTER の割合、向きを ±CANNON_ANGLE_JITTER（rad）の範囲で
+ * レースの種から少しずらす。同じ大砲から出たマーブルが同じ線をなぞらず、少しずつ差がつく。
+ */
+export const CANNON_SPEED_JITTER = 0.05;
+export const CANNON_ANGLE_JITTER = 0.035;
 export const FAN_RANGE = 4;
 export const FAN_ACCEL = 48;
 export const PART_MIN_SIZE = 0.2;
@@ -127,7 +133,7 @@ export const LOOK = {
   wood: { tilePx: 16, tileU: 0.25, stripeRatio: 0.25 },
   nail: { minPx: 4, radiusU: 0.12, innerRatio: 0.4 },
   spring: { plate: 0.2, base: 0.2, coils: 3, amplitude: 0.35, plateCorner: 0.3, coilPx: 2 },
-  cannon: { corner: 0.3, muzzleInset: 0.15, muzzleWidth: 0.12, muzzleHeight: 0.38, hub: 0.32 },
+  cannon: { corner: 0.3, muzzleInset: 0.15, muzzleWidth: 0.12, muzzleHeight: 0.38, hub: 0.32, hubGap: 0.04 },
   fan: { corner: 0.15, rotor: 0.42, blades: 4, blade: 0.8, bladeGap: 0.2, windRows: [-0.3, 0, 0.3], windDash: [0.3, 0.25], windPx: 1.5, windAlpha: 0.8 },
   marker: { corner: 0.15, iconU: 1, iconMinPx: 12 },
   marble: { minPx: 3, edgeRatio: 0.12, edgeMinPx: 1, streakRadius: 0.55, streakSweep: 0.8 * Math.PI, streakWidth: 0.28 },

@@ -1,9 +1,11 @@
 import type { Collider, RigidBody, World } from '@dimforge/rapier2d-compat';
 import {
+  CANNON_ANGLE_JITTER,
   CANNON_COOLDOWN,
   CANNON_EXIT_GAP,
   CANNON_MAX_RADIUS,
   CANNON_SPEED,
+  CANNON_SPEED_JITTER,
   FAN_ACCEL,
   FAN_RANGE,
   FIXED_DT,
@@ -120,7 +122,14 @@ export class ForceSystem {
   /** 今のステップの番号。beforeStep() が進める。 */
   private tick = 0;
 
-  constructor(private readonly world: World) {}
+  /**
+   * rng はレースの乱数（RaceSim が渡す）。あれば大砲の弾ごとに速さと向きを少しずらす。
+   * なければ（エディタの下見など）毎回まったく同じに撃つ。
+   */
+  constructor(
+    private readonly world: World,
+    private readonly rng?: () => number,
+  ) {}
 
   /** 力部品のセンサーのコライダーを登録する。 */
   addSensor(part: ForcePart, sensor: Collider): void {
@@ -212,6 +221,17 @@ export class ForceSystem {
     }
   }
 
+  /** 大砲の弾の速度。rng があれば、速さと向きを ±JITTER の範囲で一様にずらす。 */
+  private shotVelocity(dir: Vec2): Vec2 {
+    if (!this.rng) return { x: dir.x * CANNON_SPEED, y: dir.y * CANNON_SPEED };
+    const spread = (): number => (this.rng!() * 2 - 1);
+    const speed = CANNON_SPEED * (1 + spread() * CANNON_SPEED_JITTER);
+    const turn = spread() * CANNON_ANGLE_JITTER;
+    const c = Math.cos(turn);
+    const s = Math.sin(turn);
+    return { x: (dir.x * c - dir.y * s) * speed, y: (dir.x * s + dir.y * c) * speed };
+  }
+
   private shoot(cannon: Cannon): void {
     const { part, intake } = cannon;
     for (const body of this.overlapping(cannon.sensor)) {
@@ -221,7 +241,7 @@ export class ForceSystem {
       if (circumradius(body) > CANNON_MAX_RADIUS || this.nailed.has(body.handle)) continue;
       if (!this.claim(part.id, body, CANNON_COOLDOWN_STEPS)) continue;
       body.setTranslation(cannon.muzzle, true);
-      body.setLinvel({ x: cannon.dir.x * CANNON_SPEED, y: cannon.dir.y * CANNON_SPEED }, true);
+      body.setLinvel(this.shotVelocity(cannon.dir), true);
       body.setAngvel(0, true);
       this.pending.push({ partId: part.id, kind: 'cannon' });
     }

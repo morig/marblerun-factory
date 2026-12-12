@@ -84,8 +84,8 @@ export class RaceSim {
 
   constructor(course: Course, opts: { rng?: () => number } = {}) {
     this.outY = courseBottom(course) + MARBLE_OUT_MARGIN;
-    this.world = buildWorld(course);
     const rng = opts.rng ?? mulberry32(Date.now());
+    this.world = buildWorld(course, { rng });
     const start = course.parts.find((p) => p.kind === 'start');
     const origin: Pose = start ? { x: start.x, y: start.y, angle: 0 } : { ...START_POS, angle: 0 };
     this.states = spawnPositions(origin, rng).map((at, index) => {

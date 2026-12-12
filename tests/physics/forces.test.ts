@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  CANNON_COOLDOWN, CANNON_SPEED, FIXED_DT, SPRING_COOLDOWN, SPRING_SPEED,
+  CANNON_ANGLE_JITTER, CANNON_COOLDOWN, CANNON_SPEED, CANNON_SPEED_JITTER, FIXED_DT, GRAVITY, SPRING_COOLDOWN, SPRING_SPEED,
 } from '../../src/config';
 import type { ForcePart } from '../../src/model/types';
 import { getRapier, initPhysics } from '../../src/physics/rapier';
@@ -8,6 +8,7 @@ import {
   cannonIntakeCenter, cannonMuzzlePoint, ForceSystem, forceSensorBox, springNormal,
 } from '../../src/physics/forces';
 import { buildWorld } from '../../src/physics/world';
+import { mulberry32 } from '../../src/sim/rng';
 import { course, fixed, floor, force, free } from '../helpers/courses';
 import { run } from '../helpers/physics';
 
@@ -37,6 +38,37 @@ describe('force parts', () => {
       for (let i = 0; i < 90; i++) { const e = w.step(); launched ||= e.launches.some(l => l.kind === 'cannon'); best = Math.max(best, sign * w.marble(0)![axis]); }
       expect(launched).toBe(true); expect(best).toBeGreaterThanOrEqual(CANNON_SPEED * 0.9);
     }
+  });
+  /** Feeds marbles one at a time into a cannon at (4, 10) and returns each shot's launch speed and angle (gravity of the launch step taken out). */
+  function cannonShots(rng: (() => number) | undefined, n: number): { speed: number; angle: number }[] {
+    const c = force('cannon', 4, 10, 0, 'c'); const w = buildWorld(course([c], { width: 200 }), rng ? { rng } : undefined);
+    const intake = cannonIntakeCenter(c); const shots: { speed: number; angle: number }[] = [];
+    for (let m = 0; m < n; m++) {
+      w.addMarble(m, { x: intake.x, y: intake.y - 0.6 });
+      for (let i = 0; i < 90; i++) {
+        if (!w.step().launches.some(l => l.kind === 'cannon')) continue;
+        const v = w.marble(m)!; const vy = v.vy - GRAVITY * FIXED_DT;
+        shots.push({ speed: Math.hypot(v.vx, vy), angle: Math.atan2(vy, v.vx) }); break;
+      }
+    }
+    return shots;
+  }
+  it('[REQ-PRT-07] in a race (with its rng) each cannon shot differs a little in speed and direction', () => {
+    const shots = cannonShots(mulberry32(7), 6);
+    expect(shots).toHaveLength(6);
+    for (const s of shots) {
+      expect(Math.abs(s.speed / CANNON_SPEED - 1)).toBeLessThanOrEqual(CANNON_SPEED_JITTER + 0.01);
+      expect(Math.abs(s.angle)).toBeLessThanOrEqual(CANNON_ANGLE_JITTER + 0.005);
+    }
+    expect(new Set(shots.map(s => s.speed.toFixed(3))).size).toBe(6);
+    expect(new Set(shots.map(s => s.angle.toFixed(4))).size).toBe(6);
+    expect(cannonShots(mulberry32(7), 6)).toEqual(shots); // the same seed repeats the same shots
+  });
+  it('[REQ-PRT-07] without an rng every shot is the same: straight out of the muzzle at CANNON_SPEED', () => {
+    const shots = cannonShots(undefined, 3);
+    expect(shots).toHaveLength(3);
+    for (const s of shots) { expect(s.speed).toBeCloseTo(shots[0].speed, 9); expect(Math.abs(s.angle)).toBeLessThan(1e-6); }
+    expect(Math.abs(shots[0].speed / CANNON_SPEED - 1)).toBeLessThan(0.01);
   });
   it('[REQ-PRT-08] a fan pushes marbles inside its range only', () => {
     const w = buildWorld(course([floor(10), force('fan', 0.6, 9.4, 0, 'f')]));
