@@ -17,7 +17,7 @@ describe('test helpers', () => {
     const f = floor(10);
     expect(f).toMatchObject({ kind: 'shape', mobility: 'fixed', shape: 'rect', x: 4.5, y: 10, w: 9, h: 0.2 });
     const d = domino(3, 10);
-    expect(d).toMatchObject({ x: 3, w: 0.15, h: 1.2 });
+    expect(d).toMatchObject({ x: 3, w: 0.15, h: 1.2, mobility: 'free' });
     expect(d.y + d.h / 2).toBeCloseTo(f.y - f.h / 2);
   });
 

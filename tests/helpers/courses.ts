@@ -35,11 +35,11 @@ export function floor(y: number, id?: string): ShapePart {
   return fixed('rect', COURSE_WIDTH / 2, y, COURSE_WIDTH, 0.2, 0, id);
 }
 
-/** ドミノ（0.15 x 1.2）。底が床の上面（floorY − 0.1）に接する位置に置く。 */
+/** ドミノ（倒れる自由な 0.15 x 1.2 の長方形）。底が床の上面（floorY − 0.1）に接する位置に置く。 */
 export function domino(x: number, floorY: number, angle = 0, id?: string): ShapePart {
   const w = 0.15;
   const h = 1.2;
-  return fixed('rect', x, floorY - 0.1 - h / 2, w, h, angle, id);
+  return free('rect', x, floorY - 0.1 - h / 2, w, h, angle, [], id);
 }
 
 /** コースを直接組み立てる。start / goal は null で省略できる。 */
