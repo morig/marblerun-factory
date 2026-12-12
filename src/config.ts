@@ -60,3 +60,5 @@ export const DEFAULT_SIZES = {
   spring: { w: 0.8, h: 0.5 }, cannon: { w: 1.2, h: 0.5 }, fan: { w: 0.6, h: 1 },
   start: { w: 4.8, h: 0.8 }, goal: { w: 3, h: 0.6 },
 } as const;
+export const ELLIPSE_SEGMENTS = 32;
+export const BALL_EPSILON = 1e-9;
