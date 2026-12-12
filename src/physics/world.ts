@@ -20,7 +20,10 @@ import { getRapier, type RapierModule } from './rapier';
 
 /** 1回の step() で起きたこと。 */
 export interface StepEvents {
-  /** マーブルが部品（固定・自由）に当たり始めた。壁とセンサーは数えない。speed はそのときのマーブルの速さ。 */
+  /**
+   * マーブルが部品（固定・自由）に当たり始めた。壁とセンサーは数えない。
+   * speed は、そのステップの前のマーブルの速さ（当たる前の速さ。跳ね返ったあとやばねの発射後の速さではない。DES-16）。
+   */
   hits: { marble: number; speed: number }[];
   /** マーブルがゴールのセンサーに入った。 */
   goalEnters: number[];
@@ -87,6 +90,8 @@ interface PartBody {
 interface MarbleEntry {
   body: RigidBody;
   colliderHandle: number;
+  /** 直近の step() が world.step の前に測った速さ。当たった音の大きさに使う（跳ね返ったあとの速さは使わない）。 */
+  speedBefore: number;
 }
 
 export function buildWorld(course: Course): PhysicsWorld {
@@ -206,7 +211,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
       .setCollisionGroups(MARBLE_GROUPS)
       .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
     const collider = this.attach(desc, body, { kind: 'marble', index });
-    this.marbles.set(index, { body, colliderHandle: collider.handle });
+    this.marbles.set(index, { body, colliderHandle: collider.handle, speedBefore: Math.hypot(vel.x, vel.y) });
   }
 
   removeMarble(index: number): void {
@@ -261,6 +266,10 @@ class RapierPhysicsWorld implements PhysicsWorld {
   step(): StepEvents {
     const events: StepEvents = { hits: [], goalEnters: [], launches: [] };
     this.forces.beforeStep();
+    for (const entry of this.marbles.values()) {
+      const v = entry.body.linvel();
+      entry.speedBefore = Math.hypot(v.x, v.y);
+    }
     this.world.step(this.queue);
     this.queue.drainCollisionEvents((h1, h2, started) => {
       if (started) this.collect(h1, h2, events);
@@ -286,8 +295,8 @@ class RapierPhysicsWorld implements PhysicsWorld {
     if (other.kind === 'goal') {
       events.goalEnters.push(marble.index);
     } else if (other.kind === 'part') {
-      const v = this.marbles.get(marble.index)?.body.linvel();
-      if (v) events.hits.push({ marble: marble.index, speed: Math.hypot(v.x, v.y) });
+      const entry = this.marbles.get(marble.index);
+      if (entry) events.hits.push({ marble: marble.index, speed: entry.speedBefore });
     }
   }
 

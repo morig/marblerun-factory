@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FIXED_DT, FRICTION, RESTITUTION } from '../../src/config';
+import { FIXED_DT, FRICTION, GRAVITY, RESTITUTION } from '../../src/config';
 import { localToWorld } from '../../src/model/geometry';
 import { initPhysics } from '../../src/physics/rapier';
 import { buildWorld } from '../../src/physics/world';
@@ -55,10 +55,20 @@ describe('buildWorld', () => {
     const w = buildWorld(course([floor(10), domino(5, 10, 0, 'd')])); w.addMarble(0, { x: 2, y: 9.68 }, { x: 4, y: 0 }); run(w, 240);
     expect(Math.abs(w.partPoses().get('d')!.angle)).toBeGreaterThan(Math.PI / 4);
   });
-  it('[REQ-PHY-04] all marbles share one world of free parts', () => {
+  it('[REQ-PHY-04] a domino toppled by the first marble stays toppled for the marbles after it', () => {
     const w = buildWorld(course([floor(10), domino(5, 10, 0, 'd')]));
-    for (let i = 0; i < 8; i++) w.addMarble(i, { x: 1 + i * 0.5, y: 5 });
-    expect([...w.partPoses().keys()]).toEqual(['d']);
+    expect(Math.abs(w.partPoses().get('d')!.angle)).toBe(0); // upright to begin with
+    w.addMarble(0, { x: 2, y: 9.68 }, { x: 4, y: 0 }); // the first marble rolls in and topples it
+    run(w, 240);
+    const toppled = w.partPoses().get('d')!;
+    expect(Math.abs(toppled.angle)).toBeGreaterThan(Math.PI / 4);
+    // a second marble starts later, in the same world; nothing puts the domino back up
+    w.addMarble(1, { x: 2, y: 9.68 }, { x: 4, y: 0 });
+    run(w, 360);
+    const after = w.partPoses().get('d')!;
+    expect(Math.abs(after.angle)).toBeGreaterThan(Math.PI / 4); // still far from upright (0)
+    expect(Math.abs(after.angle - toppled.angle)).toBeLessThan(0.5); // and where the first marble left it, not reset
+    expect(w.marble(0)).not.toBeNull(); expect(w.marble(1)).not.toBeNull(); // both marbles lived in the one world
   });
   it('[REQ-PRT-12] every part has the same material', () => {
     const w = buildWorld(course([fixed('rect', 4.5, 10, 2, 0.2, 0, 'f'), free('circle', 4.5, 5, 0.6, 0.6, 0, [], 'm')]));
@@ -82,6 +92,25 @@ describe('buildWorld details', () => {
     const onFree = buildWorld(course([free('rect', 4.5, 10, 2, 0.2, 0, [{ x: 0, y: 0 }], 'm')]));
     onFree.addMarble(0, { x: 4.5, y: 8 });
     expect(run(onFree, 120).hits.some((h) => h.marble === 0 && h.speed > 0)).toBe(true);
+  });
+  it('[REQ-RAC-10] a hit reports the speed the marble had before it landed, not the slower speed after the bounce', () => {
+    const drop = 9.68 - 4; // the marble's centre rests at 9.68 on a floor whose top is 9.9
+    const impact = Math.sqrt(2 * GRAVITY * drop);
+    const w = buildWorld(course([floor(10)]));
+    w.addMarble(0, { x: 4.5, y: 4 });
+    let hit: number | null = null;
+    let rebound = 0;
+    for (let i = 0; i < 240 && hit === null; i++) {
+      const found = w.step().hits.find((h) => h.marble === 0);
+      if (found) {
+        hit = found.speed;
+        const v = w.marble(0)!;
+        rebound = Math.hypot(v.vx, v.vy); // what linvel() says after the same step: the old, wrong value
+      }
+    }
+    expect(hit).not.toBeNull();
+    expect(Math.abs(hit! - impact) / impact).toBeLessThan(0.15);
+    expect(hit!).toBeGreaterThan(rebound * 2); // the bounce keeps about RESTITUTION of the speed
   });
   it('[REQ-RAC-10] a marble pushed into a side wall with no parts nearby emits no hit', () => {
     const w = buildWorld(course([]));
