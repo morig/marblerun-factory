@@ -208,11 +208,67 @@ describe('GestureRecognizer', () => {
     expect(g.handle({ type: 'up', id: 1, x: 0, y: 0 })).toEqual([{ type: 'tap', target: part() }]);
   });
 
-  it('[REQ-EDT-03] a second down for a finger that is already down changes nothing', () => {
-    const g = new GestureRecognizer(() => part());
+  it('[REQ-EDT-03] a second down for a finger that is already down cancels its press and starts a fresh one', () => {
+    let n = 0;
+    const g = new GestureRecognizer(() => part(`p${++n}`));
     g.handle({ type: 'down', id: 1, x: 0, y: 0 });
-    expect(g.handle({ type: 'down', id: 1, x: 50, y: 50 })).toEqual([]);
-    expect(g.handle({ type: 'up', id: 1, x: 1, y: 1 })).toEqual([{ type: 'tap', target: part() }]);
+    expect(g.handle({ type: 'down', id: 1, x: 50, y: 50 })).toEqual([]); // the first press was not a drag yet
+    expect(g.handle({ type: 'up', id: 1, x: 51, y: 51 })).toEqual([{ type: 'tap', target: part('p2') }]);
+  });
+
+  it('[REQ-EDT-03] a second down for a finger that is dragging cancels the drag, then starts a fresh press', () => {
+    let n = 0;
+    const g = new GestureRecognizer(() => part(`p${++n}`));
+    g.handle({ type: 'down', id: 1, x: 0, y: 0 });
+    g.handle({ type: 'move', id: 1, x: 30, y: 0 });
+    expect(g.handle({ type: 'down', id: 1, x: 50, y: 50 })).toEqual([{ type: 'dragCancel', target: part('p1') }]);
+    expect(g.handle({ type: 'move', id: 1, x: 80, y: 50 })[0]).toMatchObject({ type: 'dragStart', target: part('p2'), x: 50, y: 50 });
+  });
+
+  it('[REQ-EDT-03] a second down for a pinching finger ends the pinch like a cancel', () => {
+    const g = new GestureRecognizer(() => part());
+    g.handle({ type: 'down', id: 1, x: 100, y: 100 });
+    g.handle({ type: 'down', id: 2, x: 200, y: 100 });
+    // Finger 2 "lands again": the pinch is over, and finger 1 is still down, so nothing starts.
+    expect(g.handle({ type: 'down', id: 2, x: 300, y: 100 })).toEqual([]);
+    expect(g.handle({ type: 'move', id: 2, x: 400, y: 100 })).toEqual([]);
+    g.handle({ type: 'up', id: 2, x: 400, y: 100 });
+    g.handle({ type: 'up', id: 1, x: 100, y: 100 });
+    g.handle({ type: 'down', id: 3, x: 5, y: 5 });
+    expect(g.handle({ type: 'up', id: 3, x: 5, y: 5 })).toEqual([{ type: 'tap', target: part() }]);
+  });
+
+  describe('reset', () => {
+    it('[REQ-EDT-03] reset during a drag cancels it and forgets every finger', () => {
+      const g = new GestureRecognizer(() => part());
+      g.handle({ type: 'down', id: 1, x: 0, y: 0 });
+      g.handle({ type: 'move', id: 1, x: 30, y: 0 });
+      expect(g.reset()).toEqual([{ type: 'dragCancel', target: part() }]);
+      // The lost finger's later events are ignored.
+      expect(g.handle({ type: 'move', id: 1, x: 60, y: 0 })).toEqual([]);
+      expect(g.handle({ type: 'up', id: 1, x: 60, y: 0 })).toEqual([]);
+      // A new press is a fresh gesture.
+      g.handle({ type: 'down', id: 2, x: 5, y: 5 });
+      expect(g.handle({ type: 'up', id: 2, x: 5, y: 5 })).toEqual([{ type: 'tap', target: part() }]);
+    });
+
+    it('[REQ-EDT-03] reset when idle, or before a press became a drag, emits nothing', () => {
+      const g = new GestureRecognizer(() => part());
+      expect(g.reset()).toEqual([]);
+      g.handle({ type: 'down', id: 1, x: 0, y: 0 });
+      expect(g.reset()).toEqual([]);
+      expect(g.handle({ type: 'up', id: 1, x: 0, y: 0 })).toEqual([]); // no tap from the forgotten press
+    });
+
+    it('[REQ-EDT-03] reset during a pinch emits nothing, and the next press works at once', () => {
+      const g = new GestureRecognizer(() => part());
+      g.handle({ type: 'down', id: 1, x: 100, y: 100 });
+      g.handle({ type: 'down', id: 2, x: 200, y: 100 });
+      expect(g.reset()).toEqual([]);
+      // Without the reset, a press would be ignored until both pinch fingers were up.
+      g.handle({ type: 'down', id: 3, x: 5, y: 5 });
+      expect(g.handle({ type: 'up', id: 3, x: 5, y: 5 })).toEqual([{ type: 'tap', target: part() }]);
+    });
   });
 
   it('[REQ-EDT-03] cancelling a press that is not yet a drag emits nothing and frees the recognizer', () => {
@@ -298,13 +354,11 @@ describe('hitTestEditor', () => {
     const h = handlePositions(findPart(c, 'p')!, v, vp);
     const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
     // Probe in a direction that stays clear of the other handles: straight up for the trash and the rotate handle,
-    // toward the part's centre for the corners.
+    // sideways away from the part for the corners (toward the centre, the probe would be inside the part, where the
+    // part's centre competes with the corner).
     for (const id of ['trash', 'rotate', 'nw', 'ne', 'sw', 'se'] as const) {
       let dir = { x: 0, y: -1 };
-      if (id !== 'trash' && id !== 'rotate') {
-        const len = Math.hypot(centre.x - h[id].x, centre.y - h[id].y);
-        dir = { x: (centre.x - h[id].x) / len, y: (centre.y - h[id].y) / len };
-      }
+      if (id !== 'trash' && id !== 'rotate') dir = { x: Math.sign(h[id].x - centre.x), y: 0 };
       const at = (d: number) => ({ x: h[id].x + dir.x * d, y: h[id].y + dir.y * d });
       expect(hitTestEditor(c, sel, v, vp, at(27))).toEqual({ kind: 'handle', handle: id, partId: 'p' });
       expect(hitTestEditor(c, sel, v, vp, at(29))).not.toMatchObject({ kind: 'handle' });
@@ -495,6 +549,57 @@ describe('hitTestEditor', () => {
     expect(hitTestEditor(c, null, view, vp, worldToScreen(start, view, vp))).toEqual({ kind: 'part', partId: start.id });
     const view2 = { cx: 4.5, cy: 20, zoom: 1 };
     expect(hitTestEditor(c, null, view2, vp, worldToScreen(goal, view2, vp))).toEqual({ kind: 'part', partId: goal.id });
+  });
+
+  it('[AG-01] the start and goal markers have no handles: they can only be moved', () => {
+    const c = course([], { start: { x: 4.5, y: 10 }, goal: { x: 4.5, y: 20 } });
+    const start = c.parts.find((p) => p.kind === 'start')!;
+    const sel = { kind: 'part', partId: start.id } as const;
+    const h = handlePositions(start, v, vp);
+    for (const id of ['trash', 'rotate', 'nw', 'ne', 'sw', 'se'] as const) {
+      expect(hitTestEditor(c, sel, v, vp, h[id])).not.toMatchObject({ kind: 'handle' });
+    }
+    // A corner of the selection frame is within the part's tolerance: it moves the marker.
+    expect(hitTestEditor(c, sel, v, vp, h.se)).toEqual({ kind: 'part', partId: start.id });
+  });
+
+  describe('a touch inside the selected part: its centre competes with the handles', () => {
+    it('[AG-01] a touch at the centre of a tiny (0.2u) selected part moves it, though all four corners are in range', () => {
+      const c = course([fixed('rect', 4.5, 10, 0.2, 0.2, 0, 'p')]);
+      const sel = { kind: 'part', partId: 'p' } as const;
+      const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
+      const h = handlePositions(findPart(c, 'p')!, v, vp);
+      for (const id of ['nw', 'ne', 'sw', 'se'] as const) {
+        expect(Math.hypot(h[id].x - centre.x, h[id].y - centre.y)).toBeLessThanOrEqual(28);
+      }
+      expect(hitTestEditor(c, sel, v, vp, centre)).toEqual({ kind: 'part', partId: 'p' });
+    });
+
+    it('[AG-01] a touch 3px inside the se corner of a large selected part resizes', () => {
+      const c = course([fixed('rect', 4.5, 10, 4, 2, 0, 'p')]);
+      const sel = { kind: 'part', partId: 'p' } as const;
+      const corner = worldToScreen({ x: 6.5, y: 11 }, v, vp);
+      expect(hitTestEditor(c, sel, v, vp, { x: corner.x - 3, y: corner.y - 3 })).toEqual({ kind: 'handle', handle: 'se', partId: 'p' });
+    });
+
+    it('[AG-01] a touch inside a selected part that is nearer to its centre than to any handle moves it', () => {
+      const c = course([fixed('rect', 4.5, 10, 2, 0.4, 0, 'p')]);
+      const sel = { kind: 'part', partId: 'p' } as const;
+      const h = handlePositions(findPart(c, 'p')!, v, vp);
+      const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
+      // 22px from the centre and 27px from the nw corner, inside the part.
+      const len = Math.hypot(h.nw.x - centre.x, h.nw.y - centre.y);
+      const p = { x: centre.x + ((h.nw.x - centre.x) / len) * 22, y: centre.y + ((h.nw.y - centre.y) / len) * 22 };
+      expect(Math.hypot(p.x - h.nw.x, p.y - h.nw.y)).toBeLessThanOrEqual(28);
+      expect(hitTestEditor(c, sel, v, vp, p)).toEqual({ kind: 'part', partId: 'p' });
+    });
+
+    it('[AG-01] a nail of a selected part is still hit where no handle is in range', () => {
+      const d = free('rect', 4.5, 10, 4, 1, 0, [{ x: 0, y: 0 }], 'd'); // a seesaw nailed at its centre
+      const c = course([d]);
+      const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
+      expect(hitTestEditor(c, { kind: 'part', partId: 'd' }, v, vp, centre)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    });
   });
 
   it('[AG-01] empty space is empty', () => {

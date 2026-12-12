@@ -12,6 +12,7 @@ import type { Selection } from '../editor/store';
 import { courseBounds, findPart } from '../model/course';
 import { localToWorld, partAabb, type Aabb } from '../model/geometry';
 import type { Course, Part, Pose, Vec2 } from '../model/types';
+import { isMarker } from '../physics/query';
 import type { Ghost } from '../sim/ghosts';
 import { spawnPositions } from '../sim/raceSim';
 import { handlePositions } from './handles';
@@ -208,7 +209,7 @@ export class Renderer {
     });
   }
 
-  /** 選択枠（青い点線）とハンドル、または選んだくぎの輪（REQ-EDT-03）。 */
+  /** 選択枠（青い点線）とハンドル、または選んだくぎの輪（REQ-EDT-03）。スタート・ゴールは枠だけ。 */
   private drawSelection(scene: Scene, view: CameraView): void {
     const { ctx, vp } = this;
     const selection = scene.selection;
@@ -244,6 +245,7 @@ export class Renderer {
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
+    if (isMarker(shown)) return; // スタート・ゴールは動かすだけなので、ハンドルを出さない（DES-11）
 
     // ↻ は枠の上辺中央から棒でつなぐ。
     ctx.beginPath();

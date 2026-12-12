@@ -1,7 +1,8 @@
 import { DRAG_THRESHOLD_PX, HANDLE_HIT_PX, PART_HIT_TOLERANCE_PX } from '../config';
 import { findPart } from '../model/course';
-import { localToWorld, topmostPartAt } from '../model/geometry';
+import { localToWorld, pointInPart, topmostPartAt } from '../model/geometry';
 import type { Course, Vec2 } from '../model/types';
+import { isMarker } from '../physics/query';
 import { handlePositions, type HandleId } from '../render/handles';
 import { screenToWorld, viewScale, worldToScreen, type CameraView, type Viewport } from '../render/view';
 import type { Selection } from './store';
@@ -60,23 +61,39 @@ export class GestureRecognizer {
 
   handle(s: PointerSample): GestureIntent[] {
     switch (s.type) {
-      case 'down':
-        return this.onDown(s);
+      case 'down': {
+        // 離れたことを知らせずに同じ指がまた触れた（イベントの取りこぼし）: その指の cancel として扱ってから、新しく押し始める。
+        const lost = this.down.has(s.id) ? this.lift({ ...s, type: 'cancel' }) : [];
+        return [...lost, ...this.onDown(s)];
+      }
       case 'move':
         return this.down.has(s.id) ? this.onMove(s) : [];
       case 'up':
-      case 'cancel': {
-        if (!this.down.has(s.id)) return [];
-        this.down.delete(s.id);
-        const out = this.onLift(s);
-        if (this.down.size === 0) this.mode = { kind: 'idle' };
-        return out;
-      }
+      case 'cancel':
+        return this.down.has(s.id) ? this.lift(s) : [];
     }
   }
 
+  /**
+   * すべての指を忘れて、最初の状態に戻す（画面が隠れた・フォーカスを失った・縦向きになったとき）。
+   * ドラッグの途中なら dragCancel を返す。忘れた指のその後の move・up は無視される。
+   */
+  reset(): GestureIntent[] {
+    const mode = this.mode;
+    this.mode = { kind: 'idle' };
+    this.down.clear();
+    return mode.kind === 'press' && mode.dragging ? [{ type: 'dragCancel', target: mode.target }] : [];
+  }
+
+  /** down 済みの指の up または cancel。 */
+  private lift(s: PointerSample): GestureIntent[] {
+    this.down.delete(s.id);
+    const out = this.onLift(s);
+    if (this.down.size === 0) this.mode = { kind: 'idle' };
+    return out;
+  }
+
   private onDown(s: PointerSample): GestureIntent[] {
-    if (this.down.has(s.id)) return [];
     this.down.add(s.id);
     const mode = this.mode;
     const at = { x: s.x, y: s.y };
@@ -140,7 +157,11 @@ const HANDLE_TIE_ORDER: readonly HandleId[] = ['trash', 'rotate', 'nw', 'ne', 's
  * ハンドルとくぎは画面上の HANDLE_HIT_PX 以内。部品は輪郭から PART_HIT_TOLERANCE_PX 以内（世界座標の u に直して測る）。
  * ハンドル（🗑・↻・四すみ）は1つの優先度で、複数が範囲に入るときは指にいちばん近いものを選ぶ。🗑 は右上の角から約 40px
  * しかなく、順番だけで決めると、角を引っぱるつもりの指が 🗑 に取られて部品を消してしまうため。まったく同じ近さのときだけ
- * 🗑 → ↻ → 四すみの順。くぎも近いものが勝ち、選択の有無によらずどの部品のものも対象。
+ * 🗑 → ↻ → 四すみの順。
+ * ハンドルが範囲に入っていて、指が選択中の部品の輪郭の中（許容 0）にあるときは、部品の中心も「動かす」候補として同じ段で
+ * 近さを比べる（数 px の部品は四すみの範囲に覆われて、それだけでは動かせなくなるため）。ハンドルが範囲になければ、
+ * 選択中の部品の上でも、くぎ → 部品の順に調べる（部品の中ほどのくぎを、選択したままでも引っぱれる）。
+ * スタート・ゴールは動かすだけなので、ハンドルを持たない。くぎも近いものが勝ち、選択の有無によらずどの部品のものも対象。
  */
 export function hitTestEditor(
   course: Course,
@@ -150,18 +171,21 @@ export function hitTestEditor(
   p: Vec2,
 ): HitTarget {
   const selected = selection?.kind === 'part' ? findPart(course, selection.partId) : undefined;
-  if (selected) {
+  if (selected && !isMarker(selected)) {
     const positions = handlePositions(selected, view, vp);
-    let best: HandleId | undefined;
+    let best: HitTarget | undefined;
     let bestDistance = Infinity;
     for (const id of HANDLE_TIE_ORDER) {
       const d = distance(positions[id], p);
       if (d <= HANDLE_HIT_PX && d < bestDistance) {
-        best = id;
+        best = { kind: 'handle', handle: id, partId: selected.id };
         bestDistance = d;
       }
     }
-    if (best) return { kind: 'handle', handle: best, partId: selected.id };
+    if (best && pointInPart(selected, screenToWorld(p, view, vp), 0)) {
+      if (distance(worldToScreen(selected, view, vp), p) < bestDistance) best = { kind: 'part', partId: selected.id };
+    }
+    if (best) return best;
   }
 
   let nail: HitTarget | undefined;
