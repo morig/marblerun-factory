@@ -243,6 +243,36 @@ test('[REQ-ENV-04] leaving the race mid-way stops it without errors', async ({ p
   await expect(page.locator('canvas')).toHaveCount(0);
 });
 
+test('[REQ-ENV-02] the race stands still behind the よこに してね overlay and carries on, without a jump, when the phone is turned back', async ({ page }) => {
+  // A long fall with nothing to land on: still running for the whole test.
+  await openRace(page, { goal: { y: 170, w: 3 } });
+  const state = () =>
+    page.evaluate(() => {
+      const race = (window.__mr as unknown as Mr).race;
+      return { time: race.time, ys: race.marbles().map((m) => m.y), now: performance.now() };
+    });
+  await expect.poll(async () => (await state()).time).toBeGreaterThan(0.2); // running
+
+  const landscape = page.viewportSize()!;
+  await page.setViewportSize({ width: landscape.height, height: landscape.width });
+  await expect(page.getByText('よこに してね')).toBeVisible();
+  await page.waitForTimeout(150); // let the frame that was already on its way land
+  const frozen = await state();
+  await page.waitForTimeout(500);
+  const still = await state();
+  expect(still.time).toBe(frozen.time); // the physics did not advance...
+  expect(still.ys).toEqual(frozen.ys); // ...so no marble moved
+
+  const turnedBack = (await state()).now;
+  await page.setViewportSize(landscape);
+  await expect(page.getByText('よこに してね')).toBeHidden();
+  await expect.poll(async () => (await state()).time).toBeGreaterThan(frozen.time); // it runs again
+  const resumed = await state();
+  expect(resumed.ys[0]).toBeGreaterThan(frozen.ys[0]);
+  // Time did not jump: the race advanced no more than the real time that has passed since the phone was turned back.
+  expect(resumed.time - frozen.time).toBeLessThanOrEqual((resumed.now - turnedBack) / 1000 + 0.05);
+});
+
 test('[REQ-RAC-08] a race for a course that does not exist goes back to the list', async ({ page }) => {
   await page.goto('./#/race/no-such-course');
   await expect(page.getByRole('button', { name: 'あたらしく つくる' })).toBeVisible();

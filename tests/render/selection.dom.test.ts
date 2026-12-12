@@ -4,31 +4,8 @@ import { DEFAULT_SIZES, LOOK, SELECTION_MIN_HALF_PX } from '../../src/config';
 import { handlePositions } from '../../src/render/handles';
 import { Renderer } from '../../src/render/renderer';
 import { worldToScreen } from '../../src/render/view';
+import { useRecordingCanvas } from '../helpers/canvas';
 import { course, free } from '../helpers/courses';
-
-type Call = { name: string; args: unknown[] };
-
-/** A 2D context that does nothing but remember the path calls (jsdom has no canvas). */
-function recordingContext(): { ctx: CanvasRenderingContext2D; calls: Call[] } {
-  const calls: Call[] = [];
-  const noop = (): void => undefined;
-  const ctx = new Proxy(
-    {},
-    {
-      get(target: Record<string, unknown>, name: string) {
-        if (name === 'createPattern') return () => ({ setTransform: noop });
-        if (name === 'createLinearGradient') return () => ({ addColorStop: noop });
-        if (name in target) return target[name];
-        return (...args: unknown[]) => void calls.push({ name, args });
-      },
-      set(target: Record<string, unknown>, name: string, value: unknown) {
-        target[name] = value;
-        return true;
-      },
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return { ctx, calls };
-}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -40,8 +17,7 @@ describe('the selection drawing', () => {
   const open = { cx: 80, cy: 10, zoom: 0.415 };
 
   function drawSelected(w: number, h: number) {
-    const { ctx, calls } = recordingContext();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    const { calls } = useRecordingCanvas();
     const part = free('circle', 80, 10, w, h, 0, [], 'p');
     const renderer = new Renderer(document.createElement('canvas'));
     renderer.resize(phone, 1);

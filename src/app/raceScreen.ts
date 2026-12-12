@@ -17,6 +17,7 @@ import type { AppContext, Router, Screen } from './router';
  * レース画面（DES-12, DES-14）。コースを読み込んだら RaceSim を作り、requestAnimationFrame ごとに固定ステップで進めて、
  * 直前と今の状態の間を補間して描く。画面は全面の canvas に、左上の「おわり」と、上辺のゴールした順の丸。
  * 全員がゴール・失格になって RESULT_DELAY_SECONDS たつか「おわり」で結果を出す。レースはコースを書き換えない（REQ-RAC-09）。
+ * 縦向き（「よこに してね」の全面表示）の間はフレームを予約せず、物理・結果の待ち時間・音がいっしょに止まる。横に戻ると時間を飛ばさずに続ける。
  * canvas への指はカメラを動かすだけで、部品には何もしない（REQ-GEN-01）。
  */
 export function createRaceScreen(ctx: AppContext, router: Router, courseId: string): Screen {
@@ -53,6 +54,8 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
   let camera: RaceCamera | null = null;
 
   let frame: number | null = null;
+  /** 縦向きかどうか（「よこに してね」の全面表示の間）を、そのつど読む。load() が決める。 */
+  let orientation: MediaQueryList | null = null;
   let disposed = false;
   const cleanups: Array<() => void> = [];
 
@@ -91,9 +94,19 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     schedule();
   }
 
+  const inPortrait = (): boolean => orientation?.matches ?? false;
+
+  /** 縦向きの間はフレームを予約しない。物理・結果の待ち時間・音はフレームで動くので、いっしょに止まる。 */
   function schedule(): void {
-    if (frame !== null || disposed || phase !== 'running' || camera === null) return;
+    if (frame !== null || disposed || phase !== 'running' || camera === null || inPortrait()) return;
     frame = requestAnimationFrame(onFrame);
+  }
+
+  /** 縦向きになった: 予約済みのフレームを取り消し、前回の時刻を忘れる（横に戻ったとき、止めていた時間が一度に進まないように）。 */
+  function pauseFrames(): void {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    lastTime = null;
   }
 
   function onFrame(now: number): void {
@@ -101,6 +114,10 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const live = sim;
     const cam = camera;
     if (disposed || phase !== 'running' || live === null || cam === null) return;
+    if (inPortrait()) {
+      lastTime = null; // 変化の通知より先に来たフレーム: 進めずに止める。横に戻れば change か resize がまた予約する
+      return;
+    }
     const frameDt = lastTime === null ? 0 : Math.min(Math.max((now - lastTime) / 1000, 0), MAX_FRAME_DT);
     lastTime = now;
 
@@ -308,8 +325,14 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     listen<PointerEvent>(target, 'lostpointercapture', (e) => onPointer(e, 'cancel'));
     listen(window, 'blur', releasePointers);
     listen(document, 'visibilitychange', releasePointers);
-    listen<MediaQueryListEvent>(window.matchMedia('(orientation: portrait)'), 'change', (e) => {
-      if (e.matches) releasePointers();
+    orientation = window.matchMedia('(orientation: portrait)');
+    listen<MediaQueryListEvent>(orientation, 'change', (e) => {
+      if (e.matches) {
+        releasePointers();
+        pauseFrames();
+      } else {
+        schedule(); // 横に戻った: lastTime が null なので、最初のフレームは時間 0 で始まり、飛ばない
+      }
     });
 
     startRace();
