@@ -5,6 +5,7 @@ import type { Course, Part } from '../src/model/types';
 import type { RaceCamera } from '../src/race/camera';
 import { worldToScreen } from '../src/render/view';
 import type { RaceSim } from '../src/sim/raceSim';
+import { audioStats, hasWebAudio, installAudioSpy } from './audioSpy';
 
 /** What the e2e build puts on window.__mr (src/app/debug.ts). */
 type Mr = { ctx: AppContext; race: RaceSim; raceCamera: RaceCamera; store: EditorStore };
@@ -246,4 +247,37 @@ test('[REQ-RAC-08] a race for a course that does not exist goes back to the list
   await page.goto('./#/race/no-such-course');
   await expect(page.getByRole('button', { name: 'あたらしく つくる' })).toBeVisible();
   await expect(page).not.toHaveURL(/#\/race\//);
+});
+
+test('[REQ-RAC-10] the first goal plays the fanfare and the others a chime, once per race', async ({ page }) => {
+  test.skip(!(await hasWebAudio(page)), 'this browser has no Web Audio');
+  const FANFARE = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+  const CHIME_HIGH = 1318.5; // the second note of the chime; nothing else plays it
+  const count = (hz: number[], note: number): number => hz.filter((h) => h === note).length;
+  await installAudioSpy(page);
+  await page.reload();
+  await page.waitForFunction(() => window.__mr?.ctx !== undefined);
+
+  // No tap yet, so the sound is locked: eight goals make no sound.
+  await openRace(page, quickCourse);
+  await expect(page.getByTestId('result-row')).toHaveCount(8, { timeout: 10_000 });
+  expect((await audioStats(page)).hz).toEqual([]);
+
+  // もういっかい is a tap: it unlocks the sound, and this race is heard. Wait for the context to run, which is what a
+  // real iPhone does within a moment of the tap, then check that the race has not got ahead of it.
+  await page.getByRole('button', { name: 'もういっかい' }).click();
+  await expect(page.getByTestId('result-row')).toHaveCount(8, { timeout: 15_000 });
+  let hz = (await audioStats(page)).hz;
+  expect((await audioStats(page)).state).toBe('running');
+  for (const note of FANFARE) expect(count(hz, note)).toBe(1);
+  expect(count(hz, CHIME_HIGH)).toBe(7);
+  // The fanfare comes before every chime.
+  expect(hz.indexOf(FANFARE[0])).toBeLessThan(hz.indexOf(CHIME_HIGH));
+
+  // The next race starts from a fanfare again.
+  await page.getByRole('button', { name: 'もういっかい' }).click();
+  await expect(page.getByTestId('result-row')).toHaveCount(8, { timeout: 15_000 });
+  hz = (await audioStats(page)).hz;
+  for (const note of FANFARE) expect(count(hz, note)).toBe(2);
+  expect(count(hz, CHIME_HIGH)).toBe(14);
 });

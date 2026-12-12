@@ -73,8 +73,26 @@ export const REJECT_SHAKE_PX = 6;
 export const REJECT_SHAKE_CYCLES = 3;
 /** トレイのタイルの絵（CSS px）。部品は絵の枠の fill の割合に収める。くぎは半径 nailPx の丸（DES-12）。 */
 export const TILE_ICON = { w: 56, h: 30, fill: 0.8, nailPx: 7 } as const;
+/** コツン音（DES-16）。音量は 最小 + 速さ × PER_SPEED を最小〜最大に収める。HIT_SOUND_MS は音の長さ。次の 2 つは鳴らしすぎ防止で、同じマーブルの最短間隔（ms）と全体の毎秒の上限。 */
+export const HIT_VOLUME_MIN = 0.05;
+export const HIT_VOLUME_MAX = 0.6;
+export const HIT_VOLUME_PER_SPEED = 0.05;
+export const HIT_SOUND_MS = 40;
 export const HIT_MIN_INTERVAL_MS = 80;
 export const HIT_MAX_PER_SECOND = 12;
+/**
+ * 合成する音の形（src/audio/sound.ts）。hz は周波数、s は秒。attackS は立ち上がり、silence は指数で減衰させる先の音量（0 にはできない）。
+ * fanfare は 1 位のゴールでド・ミ・ソ・ド（C5 E5 G5 C6）を stepS ごとに鳴らし、最後の音だけ長く伸ばす。chime は 2 位以降の短い 2 音。
+ */
+export const SOUND = {
+  attackS: 0.002,
+  silence: 0.0001,
+  /** 音が止まってから発振器を止めるまでの余裕（s）。 */
+  stopPadS: 0.02,
+  hit: { wave: 'triangle', hz: 880, endHz: 440 },
+  fanfare: { wave: 'triangle', hz: [523.25, 659.25, 783.99, 1046.5], stepS: 0.13, noteS: 0.22, lastNoteS: 0.6, volume: 0.25 },
+  chime: { wave: 'sine', hz: [880, 1318.5], stepS: 0.09, noteS: 0.25, volume: 0.2 },
+} as const;
 export const START_POS = { x: 80, y: 3 };
 export const GOAL_DROP = 18;
 export const DEFAULT_SIZES = {

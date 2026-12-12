@@ -1,3 +1,4 @@
+import { SoundPlayer } from '../audio/sound';
 import { initPhysics } from '../physics/rapier';
 import { Autosaver } from '../storage/autosave';
 import { IdbCourseRepository } from '../storage/repository';
@@ -29,7 +30,7 @@ async function main(): Promise<void> {
 
   await initPhysics();
   const repo = new IdbCourseRepository();
-  const ctx: AppContext = { repo, autosaver: new Autosaver(repo, makeThumbnail) };
+  const ctx: AppContext = { repo, autosaver: new Autosaver(repo, makeThumbnail), sound: new SoundPlayer() };
   setDebug('ctx', ctx);
 
   mountRotateOverlay();

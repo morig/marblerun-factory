@@ -1,3 +1,4 @@
+import type { SoundPlayer } from '../audio/sound';
 import type { Autosaver } from '../storage/autosave';
 import type { CourseRepository } from '../storage/repository';
 
@@ -16,6 +17,8 @@ export interface Screen {
 export interface AppContext {
   repo: CourseRepository;
   autosaver: Autosaver;
+  /** 音（DES-16）。unlock() は「はしらせる」「もういっかい」のタップの中で呼ぶ。 */
+  sound: SoundPlayer;
 }
 
 export interface ScreenFactories {

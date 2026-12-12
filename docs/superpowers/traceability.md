@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 4
+要件: 60、抜け: 3
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -58,7 +58,7 @@
 | REQ-RAC-07 | 「おわり」ボタン: いつでも押せる。未ゴールのマーブルは順位なし（力部品の間で延々と往復するマーブルへの対策） | DES-07, DES-14 | 6, 16 | `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts`, `e2e/race.spec.ts` | - |
 | REQ-RAC-08 | 全員がゴールか失格になるか、「おわり」を押すと結果画面。結果画面から「もう一回」（同じコースで、新しい微小ランダムで再レース）か、編集に戻る | DES-12, DES-14 | 16 | `tests/app/resultOverlay.test.ts`, `e2e/race.spec.ts` | - |
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | `e2e/race.spec.ts` | - |
-| REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-04 |
+| REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/audio/sound.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts`, `e2e/editor.spec.ts`, `e2e/race.spec.ts` | MC-04 |
 | REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/race/camera.test.ts`, `tests/race/loop.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
 | REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | - | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
@@ -69,7 +69,6 @@
 
 ## 抜け
 
-- DES-16: モジュールのファイルがない: src/audio/sound.ts
 - DES-18: モジュールのファイルがない: src/app/pwa.ts
 - DES-18: モジュールのファイルがない: public/icon.svg
 - DES-19: モジュールのファイルがない: .github/workflows/deploy.yml

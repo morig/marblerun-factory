@@ -44,6 +44,8 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
   /** isOver になってからの経過（フレームの時間）。まだなら null。 */
   let overElapsed: number | null = null;
   let phase: 'running' | 'done' = 'running';
+  /** このレースで最初のゴールの音（ファンファーレ）をもう鳴らしたか。2 位以降はチャイム（DES-16）。 */
+  let fanfared = false;
   let closeResult: (() => void) | null = null;
 
   // 画面の大きさ。カメラは画面の大きさが決まってから作る（RaceCamera は大きさを後から変えられない）
@@ -68,6 +70,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     lastTime = null;
     overElapsed = null;
     phase = 'running';
+    fanfared = false;
     dots?.replaceChildren();
     setDebug('race', sim);
   }
@@ -145,10 +148,15 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
       switch (event.type) {
         case 'finish':
           addFinishDot(event.marble);
+          if (fanfared) ctx.sound.chime();
+          else ctx.sound.fanfare();
+          fanfared = true;
           break;
         case 'hit':
+          ctx.sound.hit(event.marble, event.speed);
+          break;
         case 'launch':
-          break; // Task 17: 音はここから鳴らす
+          break; // ばね・たいほうの発射は、音を鳴らさない（DES-16 は コツン・ファンファーレ・チャイムだけ）
         case 'out':
           break; // 失格は、結果まで画面に出さない
       }
@@ -193,6 +201,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
 
   /** もういっかい: 同じコースで、新しい種のレースを最初から。カメラもスタートの表示から。 */
   function restart(): void {
+    ctx.sound.unlock(); // もういっかいのタップの中。iOS は止まった音を、タップのたびに動かし直す必要がある
     closeResult?.();
     closeResult = null;
     startRace();

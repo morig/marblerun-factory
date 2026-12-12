@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createListScreen } from '../../src/app/listScreen';
 import type { AppContext, Router } from '../../src/app/router';
+import { SoundPlayer } from '../../src/audio/sound';
 import type { CourseListItem, CourseRepository } from '../../src/storage/repository';
 
 /** repo と autosaver の呼び出し順を log に残す偽物。 */
@@ -24,6 +25,7 @@ function setup(items: CourseListItem[]) {
   const ctx = {
     repo,
     autosaver: { flush: async () => void log.push('flush') },
+    sound: new SoundPlayer(() => null), // 音なし
   } as unknown as AppContext;
   const go = vi.fn();
   const router = { go } as unknown as Router;

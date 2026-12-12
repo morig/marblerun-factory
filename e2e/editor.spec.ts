@@ -5,6 +5,7 @@ import type { EditorStore } from '../src/editor/store';
 import type { Part } from '../src/model/types';
 import { handlePositions, type HandleId } from '../src/render/handles';
 import { explorableBounds, visibleSize, type CameraView } from '../src/render/view';
+import { audioStats, hasWebAudio, installAudioSpy } from './audioSpy';
 
 /** What the e2e build puts on window.__mr (src/app/debug.ts). */
 type Mr = { store: EditorStore; editor: EditorController; ctx: AppContext };
@@ -288,4 +289,16 @@ test('[REQ-CRS-04] edits survive a reload, and are saved at once when the app is
   await page.reload();
   await page.waitForFunction(() => window.__mr?.store !== undefined);
   expect((await parts(page)).map((p) => p.id)).toContain(id);
+});
+
+test('[REQ-RAC-10] tapping はしらせる makes the audio context and starts it', async ({ page }) => {
+  test.skip(!(await hasWebAudio(page)), 'this browser has no Web Audio');
+  await installAudioSpy(page);
+  await page.reload();
+  await page.waitForFunction(() => window.__mr?.editor !== undefined);
+  expect(await audioStats(page)).toMatchObject({ created: 0, resumed: 0, state: null }); // nothing before a tap
+  await page.getByRole('button', { name: 'はしらせる' }).click();
+  await expect(page).toHaveURL(/#\/race\//);
+  await expect.poll(async () => (await audioStats(page)).state).toBe('running');
+  expect(await audioStats(page)).toMatchObject({ created: 1, resumed: 1 });
 });

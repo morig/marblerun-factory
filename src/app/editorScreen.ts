@@ -222,7 +222,10 @@ export function createEditorScreen(ctx: AppContext, router: Router, courseId: st
       const undo = columnButton('btn editor-btn', COPY.undo, '↶', true);
       undo.disabled = true;
       const run = columnButton('btn editor-btn editor-run', COPY.run, '▶', true);
-      run.addEventListener('click', () => void leave({ name: 'race', courseId }));
+      run.addEventListener('click', () => {
+        ctx.sound.unlock(); // iOS は、タップの中で（await より前に）呼ばないと音を出させてくれない（DES-16）
+        void leave({ name: 'race', courseId });
+      });
       left.append(back, number, undo, run);
 
       const stage = document.createElement('div');
