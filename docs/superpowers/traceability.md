@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 24
+要件: 60、抜け: 22
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -16,8 +16,8 @@
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/race/camera.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
 | REQ-TEC-01 | 開発機が Windows。iPhone 向けネイティブアプリのビルドには原則 Mac が必要なので、まずは Web アプリとして作る | DES-01 | 1, 20 | - | MC-08 |
-| REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | - | MC-06 |
-| REQ-TEC-03 | 将来、ストア向けアプリ化（例: Capacitor で包む）やログイン・課金を後付けできる構造にする | DES-17 | 12, 20 | - | MC-07 |
+| REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-06 |
+| REQ-TEC-03 | 将来、ストア向けアプリ化（例: Capacitor で包む）やログイン・課金を後付けできる構造にする | DES-17 | 12, 20 | `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-07 |
 | REQ-PHY-01 | 部品に役割はない。すべてただの物体として物理演算し、その結果でマーブルの進む方向が決まる | DES-05 | 4, 20 | `tests/physics/world.test.ts` | MC-11 |
 | REQ-PHY-02 | 例外は「力を出す部品」（ばね、大砲、扇風機）だけ | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PHY-03 | マーブル同士は衝突しない（すり抜ける）。マーブルと部品は衝突する | DES-05 | 4 | `tests/physics/world.test.ts` | - |
@@ -40,7 +40,7 @@
 | REQ-CRS-01 | 横向き。コースは横にも縦にも広い2Dの世界で、上下左右にスクロールして作る（改訂1） | DES-02, DES-11, DES-15 | 10, 15 | `tests/render/view.test.ts` | MC-14 |
 | REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts`, `tests/render/view.test.ts` | MC-14 |
 | REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts`, `tests/render/view.test.ts` | - |
-| REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/editor/store.test.ts` | - |
+| REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/editor/store.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
 | REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | - | - |
 | REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/render/view.test.ts` | - |
@@ -64,7 +64,7 @@
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
 | REQ-TEC-07 | 物理エンジンの条件（設計者の判断）: 積み重ね（ドミノ）が安定する、連続衝突判定で速い物体のすり抜けを防げる、静止した物体のスリープ、回転ジョイント（くぎ）がある。候補は Rapier（2D） | DES-05 | 4 | `tests/physics/world.test.ts` | - |
-| REQ-TEC-08 | コースの保存形式は、将来アカウントでの同期やストアアプリ化に持っていける形にする | DES-03, DES-17 | 2, 12, 20 | `tests/model/course.test.ts` | MC-07 |
+| REQ-TEC-08 | コースの保存形式は、将来アカウントでの同期やストアアプリ化に持っていける形にする | DES-03, DES-17 | 2, 12, 20 | `tests/model/course.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-07 |
 | REQ-TEC-09 | コースの書き出し・読み込みは今回入れない。端末内の保存データは URL ごとに分かれる（iPhone では Safari とホーム画面版でも別になる）ので、将来 URL を変えたりストアアプリ化したりする前に追加する。子どもにはホーム画面版を使ってもらう（設計者の判断） | DES-17 | 20 | - | MC-09 |
 
 ## 抜け
@@ -88,8 +88,6 @@
 - DES-14: モジュールのファイルがない: src/race/loop.ts
 - DES-14: モジュールのファイルがない: src/app/raceScreen.ts
 - DES-16: モジュールのファイルがない: src/audio/sound.ts
-- DES-17: モジュールのファイルがない: src/storage/repository.ts
-- DES-17: モジュールのファイルがない: src/storage/autosave.ts
 - DES-18: モジュールのファイルがない: src/app/pwa.ts
 - DES-18: モジュールのファイルがない: public/icon.svg
 - DES-19: モジュールのファイルがない: .github/workflows/deploy.yml

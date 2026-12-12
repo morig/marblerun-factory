@@ -133,29 +133,56 @@ function parseVec2(v: unknown, path: string): Vec2 {
   return { x: asNumber(o.x, `${path}.x`), y: asNumber(o.y, `${path}.y`) };
 }
 
+function asPositive(v: unknown, path: string): number {
+  const n = asNumber(v, path);
+  if (n <= 0) fail(path, 'number greater than 0');
+  return n;
+}
+
+function asPartSize(v: unknown, path: string): number {
+  const n = asNumber(v, path);
+  if (n < PART_MIN_SIZE || n > PART_MAX_SIZE) fail(path, `number from ${PART_MIN_SIZE} to ${PART_MAX_SIZE}`);
+  return n;
+}
+
 function parsePart(v: unknown, path: string): Part {
   const o = asObject(v, path);
+  const kind = asEnum(o.kind, ['shape', ...FORCES, 'start', 'goal'] as const, `${path}.kind`);
+  const asSize = kind === 'start' || kind === 'goal' ? asPositive : asPartSize;
   const common = {
     id: asString(o.id, `${path}.id`),
     x: asNumber(o.x, `${path}.x`),
     y: asNumber(o.y, `${path}.y`),
     angle: asNumber(o.angle, `${path}.angle`),
-    w: asNumber(o.w, `${path}.w`),
-    h: asNumber(o.h, `${path}.h`),
+    w: asSize(o.w, `${path}.w`),
+    h: asSize(o.h, `${path}.h`),
   };
-  const kind = asEnum(o.kind, ['shape', ...FORCES, 'start', 'goal'] as const, `${path}.kind`);
   if (kind === 'shape') {
     if (!Array.isArray(o.nails)) fail(`${path}.nails`, 'array');
+    const mobility = asEnum(o.mobility, MOBILITIES, `${path}.mobility`);
+    if (mobility !== 'free' && o.nails.length > 0) fail(`${path}.nails`, 'empty (only free shapes have nails)');
     const part: ShapePart = {
       ...common,
       kind,
       shape: asEnum(o.shape, SHAPES, `${path}.shape`),
-      mobility: asEnum(o.mobility, MOBILITIES, `${path}.mobility`),
+      mobility,
       nails: o.nails.map((n, i) => parseVec2(n, `${path}.nails[${i}]`)),
     };
     return part;
   }
+  if (Array.isArray(o.nails) && o.nails.length > 0) fail(`${path}.nails`, 'empty (only free shapes have nails)');
   return { ...common, kind };
+}
+
+function checkParts(parts: readonly Part[]): void {
+  const ids = new Set<string>();
+  for (const p of parts) {
+    if (ids.has(p.id)) fail('course.parts', `unique part ids (duplicate "${p.id}")`);
+    ids.add(p.id);
+  }
+  for (const marker of ['start', 'goal'] as const) {
+    if (parts.filter((p) => p.kind === marker).length > 1) fail('course.parts', `at most one ${marker} marker`);
+  }
 }
 
 /** 保存データなど未検証の値を Course として検証する。不正なら CourseParseError。 */
@@ -163,13 +190,15 @@ export function parseCourse(data: unknown): Course {
   const o = asObject(data, 'course');
   if (o.schemaVersion !== 1) fail('course.schemaVersion', '1');
   if (!Array.isArray(o.parts)) fail('course.parts', 'array');
+  const parts = o.parts.map((p, i) => parsePart(p, `course.parts[${i}]`));
+  checkParts(parts);
   return {
     schemaVersion: 1,
     id: asString(o.id, 'course.id'),
     seq: asNumber(o.seq, 'course.seq'),
-    width: asNumber(o.width, 'course.width'),
-    height: asNumber(o.height, 'course.height'),
-    parts: o.parts.map((p, i) => parsePart(p, `course.parts[${i}]`)),
+    width: asPositive(o.width, 'course.width'),
+    height: asPositive(o.height, 'course.height'),
+    parts,
     createdAt: asNumber(o.createdAt, 'course.createdAt'),
     updatedAt: asNumber(o.updatedAt, 'course.updatedAt'),
   };

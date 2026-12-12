@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MARBLE_COLORS, MARBLE_COUNT, START_POS } from '../../src/config';
+import { MARBLE_COLORS, MARBLE_COUNT, PART_MAX_SIZE, PART_MIN_SIZE, START_POS } from '../../src/config';
 import {
   CourseParseError,
   clampSize,
@@ -103,5 +103,60 @@ describe('parseCourse validation', () => {
     ];
     const withParts = { ...c, parts: [...c.parts, ...parts] };
     expect(parseCourse(JSON.parse(JSON.stringify(withParts)))).toEqual(withParts);
+  });
+});
+
+describe('parseCourse range checks', () => {
+  const base = createCourse(1);
+  const withPart = (part: Part): unknown => ({ ...base, parts: [...base.parts, part] });
+  const rect = (over: Partial<Part> = {}): Part =>
+    ({ ...createPart({ kind: 'shape', shape: 'rect', mobility: 'fixed' }, { x: 1, y: 1 }, 'r'), ...over }) as Part;
+
+  it('[REQ-TEC-08] accepts parts exactly at the size limits', () => {
+    expect(() => parseCourse(withPart(rect({ w: PART_MIN_SIZE, h: PART_MAX_SIZE })))).not.toThrow();
+    const fan = createPart({ kind: 'fan' }, { x: 1, y: 1 }, 'f');
+    expect(() => parseCourse(withPart({ ...fan, w: PART_MAX_SIZE, h: PART_MIN_SIZE }))).not.toThrow();
+  });
+
+  it('[REQ-TEC-08] rejects a course whose width or height is not positive', () => {
+    expect(() => parseCourse({ ...base, width: 0 })).toThrow(CourseParseError);
+    expect(() => parseCourse({ ...base, height: -1 })).toThrow(CourseParseError);
+  });
+
+  it('[REQ-TEC-08][REQ-PRT-11] rejects shape and force parts whose size is outside the allowed range', () => {
+    expect(() => parseCourse(withPart(rect({ w: PART_MIN_SIZE / 2 })))).toThrow(CourseParseError);
+    expect(() => parseCourse(withPart(rect({ h: PART_MAX_SIZE + 1 })))).toThrow(CourseParseError);
+    const cannon = createPart({ kind: 'cannon' }, { x: 1, y: 1 }, 'c');
+    expect(() => parseCourse(withPart({ ...cannon, w: 0 }))).toThrow(CourseParseError);
+    expect(() => parseCourse(withPart({ ...cannon, h: PART_MAX_SIZE * 2 }))).toThrow(CourseParseError);
+  });
+
+  it('[REQ-TEC-08] rejects start and goal markers whose size is not positive', () => {
+    const [start, goal] = base.parts;
+    expect(() => parseCourse({ ...base, parts: [{ ...start, w: 0 }, goal] })).toThrow(CourseParseError);
+    expect(() => parseCourse({ ...base, parts: [start, { ...goal, h: -0.5 }] })).toThrow(CourseParseError);
+  });
+
+  it('[REQ-TEC-08] rejects duplicate part ids', () => {
+    expect(() => parseCourse(withPart(rect({ id: base.parts[0].id })))).toThrow(CourseParseError);
+    expect(() => parseCourse({ ...base, parts: [...base.parts, rect({ id: 'dup' }), rect({ id: 'dup' })] })).toThrow(CourseParseError);
+  });
+
+  it('[REQ-TEC-08][REQ-PRT-09][REQ-PRT-10] rejects more than one start or more than one goal', () => {
+    const [start, goal] = base.parts;
+    expect(() => parseCourse(withPart({ ...start, id: 'start2' }))).toThrow(CourseParseError);
+    expect(() => parseCourse(withPart({ ...goal, id: 'goal2' }))).toThrow(CourseParseError);
+    expect(() => parseCourse({ ...base, parts: [start] })).not.toThrow();
+  });
+
+  it('[REQ-TEC-08] rejects nails on anything that is not a free shape, but allows an empty list', () => {
+    const nail = [{ x: 0, y: 0 }];
+    expect(() => parseCourse(withPart(rect({ nails: nail } as Partial<Part>)))).toThrow(CourseParseError);
+    const spring = createPart({ kind: 'spring' }, { x: 1, y: 1 }, 's');
+    expect(() => parseCourse(withPart({ ...spring, nails: nail } as Part))).toThrow(CourseParseError);
+    expect(() => parseCourse({ ...base, parts: [{ ...base.parts[0], nails: nail }, base.parts[1]] })).toThrow(CourseParseError);
+    expect(() => parseCourse(withPart(rect()))).not.toThrow();
+    const free = createPart({ kind: 'shape', shape: 'rect', mobility: 'free' }, { x: 1, y: 1 }, 'fr');
+    expect(() => parseCourse(withPart({ ...free, nails: nail } as Part))).not.toThrow();
   });
 });
