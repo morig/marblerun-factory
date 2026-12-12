@@ -26,7 +26,7 @@
 | REQ-PRT-01 | 部品は置くときに次のどれかを選ぶ。置いた後に固定と自由を切り替えることはできない（変えたいときは消して置き直す）。 | DES-03, DES-10 | 2, 9, 15 | `tests/model/course.test.ts` | - |
 | REQ-PRT-02 | 固定部品（うごかない）: 長方形、円、三角形。灰色の石のような見た目。重力でも衝突でも動かない | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-03 | 自由部品（うごく）: 長方形、円、三角形。木目の見た目。重力と衝突で動く | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
-| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/physics/world.test.ts` | - |
+| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |

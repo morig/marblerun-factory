@@ -114,6 +114,8 @@ export class ForceSystem {
   private readonly fans: Fan[] = [];
   /** 物体のハンドル → (力部品の id → この step 番号になるまでは発動しない)。 */
   private readonly cooldowns = new Map<number, Map<string, number>>();
+  /** くぎのジョイントを持つ剛体のハンドル。大砲は撃たない（移すとジョイントと争う）。 */
+  private readonly nailed = new Set<number>();
   private pending: Launch[] = [];
   /** 今のステップの番号。beforeStep() が進める。 */
   private tick = 0;
@@ -158,6 +160,11 @@ export class ForceSystem {
     this.pending.push({ partId: sensorId, kind: 'spring' });
   }
 
+  /** この剛体はくぎのジョイントを持つ。大砲に撃たれない。 */
+  markNailed(body: RigidBody): void {
+    this.nailed.add(body.handle);
+  }
+
   /** ここまでに発動した分を返して空にする。 */
   takeLaunches(): Launch[] {
     const launches = this.pending;
@@ -168,6 +175,7 @@ export class ForceSystem {
   /** 剛体を消す前に呼ぶ。その物体についての記録を捨てる。 */
   forget(body: RigidBody): void {
     this.cooldowns.delete(body.handle);
+    this.nailed.delete(body.handle);
   }
 
   // ---- 内部 ----
@@ -210,7 +218,7 @@ export class ForceSystem {
       // 触れただけでは撃たない。中心が入口の中にあるときだけ。
       const at = worldToLocal(part, body.translation());
       if (Math.abs(at.x - intake.x) > intake.hx || Math.abs(at.y - intake.y) > intake.hy) continue;
-      if (circumradius(body) > CANNON_MAX_RADIUS) continue;
+      if (circumradius(body) > CANNON_MAX_RADIUS || this.nailed.has(body.handle)) continue;
       if (!this.claim(part.id, body, CANNON_COOLDOWN_STEPS)) continue;
       body.setTranslation(cannon.muzzle, true);
       body.setLinvel({ x: cannon.dir.x * CANNON_SPEED, y: cannon.dir.y * CANNON_SPEED }, true);

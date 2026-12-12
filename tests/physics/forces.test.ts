@@ -125,6 +125,21 @@ describe('cannons', () => {
   });
 });
 
+describe('cannons and nailed parts', () => {
+  it('[REQ-PRT-07][REQ-PRT-04] a cannon never fires a nailed part: it stays at its nail, with no launch', () => {
+    const c = force('cannon', 4, 10, 0, 'c'); const intake = cannonIntakeCenter(c);
+    // 対照: くぎのない同じ円は撃たれる。
+    const loose = buildWorld(course([c, free('circle', intake.x, intake.y, 0.4, 0.4, 0, [], 'p')]));
+    expect(run(loose, 90).launches.some(l => l.kind === 'cannon')).toBe(true);
+
+    const nailed = buildWorld(course([c, free('circle', intake.x, intake.y, 0.4, 0.4, 0, [{ x: 0, y: 0 }], 'p')]));
+    const ev = run(nailed, 90);
+    const pose = nailed.partPoses().get('p')!;
+    expect(ev.launches).toEqual([]);
+    expect(Math.hypot(pose.x - intake.x, pose.y - intake.y)).toBeLessThan(0.05);
+  });
+});
+
 describe('fans', () => {
   it('[REQ-PRT-08] the push is weaker farther from the fan', () => {
     const w = buildWorld(course([floor(10), force('fan', 0.6, 9.4, 0, 'f')]));

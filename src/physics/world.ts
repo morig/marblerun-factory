@@ -161,6 +161,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
         this.world.createImpulseJoint(R.JointData.revolute({ x: 0, y: 0 }, nail), anchor, body, true);
         anchors.push(anchor);
       }
+      if (anchors.length > 0) this.forces.markNailed(body);
     }
     this.parts.set(part.id, { body, free, main, anchors });
   }
