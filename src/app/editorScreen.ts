@@ -1,11 +1,206 @@
+import { LOOK, TILE_ICON } from '../config';
+import { EditorController, markTile, type TrayItem } from '../editor/controller';
+import { EditorStore } from '../editor/store';
+import { createPart } from '../model/course';
+import type { Course } from '../model/types';
+import { Renderer } from '../render/renderer';
+import { COLORS, createTextures, drawPartBody } from '../render/textures';
 import { COPY } from './copy';
-import type { AppContext, Router, Screen } from './router';
+import { setDebug } from './debug';
+import type { AppContext, Route, Router, Screen } from './router';
+
+type TileName = 'rect' | 'circle' | 'triangle' | 'nail' | 'spring' | 'cannon' | 'fan';
+
+interface TrayTab {
+  label: string;
+  /** タブの色（style.css）。うごかない＝石、うごく＝木、ちから＝赤。 */
+  tone: 'fixed' | 'free' | 'force';
+  tiles: TrayItem[];
+}
+
+/** トレイのタブとタイル（DES-12, REQ-EDT-02）。 */
+const TRAY: readonly TrayTab[] = [
+  {
+    label: COPY.tabFixed,
+    tone: 'fixed',
+    tiles: [
+      { kind: 'shape', shape: 'rect', mobility: 'fixed' },
+      { kind: 'shape', shape: 'circle', mobility: 'fixed' },
+      { kind: 'shape', shape: 'triangle', mobility: 'fixed' },
+    ],
+  },
+  {
+    label: COPY.tabFree,
+    tone: 'free',
+    tiles: [
+      { kind: 'shape', shape: 'rect', mobility: 'free' },
+      { kind: 'shape', shape: 'circle', mobility: 'free' },
+      { kind: 'shape', shape: 'triangle', mobility: 'free' },
+      { kind: 'nail' },
+    ],
+  },
+  { label: COPY.tabForce, tone: 'force', tiles: [{ kind: 'spring' }, { kind: 'cannon' }, { kind: 'fan' }] },
+];
+
+function tileName(item: TrayItem): TileName {
+  return item.kind === 'shape' ? item.shape : item.kind;
+}
+
+/** タイルの絵（PNG の data URL）。部品はコースに描くのと同じ絵柄で、既定の大きさのものを枠に収める。 */
+function tileIcon(item: TrayItem): string | null {
+  const dpr = window.devicePixelRatio || 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(TILE_ICON.w * dpr);
+  canvas.height = Math.round(TILE_ICON.h * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, canvas.width / 2, canvas.height / 2);
+  if (item.kind === 'nail') {
+    ctx.fillStyle = COLORS.nailOuter;
+    ctx.beginPath();
+    ctx.arc(0, 0, TILE_ICON.nailPx, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.fillStyle = COLORS.nailInner;
+    ctx.beginPath();
+    ctx.arc(0, 0, TILE_ICON.nailPx * LOOK.nail.innerRatio, 0, 2 * Math.PI);
+    ctx.fill();
+  } else {
+    const part = createPart(item, { x: 0, y: 0 }, 'tile');
+    const scale = Math.min((TILE_ICON.w * TILE_ICON.fill) / part.w, (TILE_ICON.h * TILE_ICON.fill) / part.h);
+    ctx.scale(scale, scale);
+    drawPartBody(ctx, part, createTextures(ctx), scale);
+  }
+  return canvas.toDataURL();
+}
+
+/** 左の列のボタン。名前（aria-label）は COPY。showLabel ならアイコンの下に名前も書く。 */
+function columnButton(className: string, label: string, icon: string, showLabel: boolean): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.setAttribute('aria-label', label);
+  const i = document.createElement('span');
+  i.className = 'editor-btn-icon';
+  i.textContent = icon;
+  b.append(i);
+  if (showLabel) {
+    const text = document.createElement('span');
+    text.className = 'editor-btn-label';
+    text.textContent = label;
+    b.append(text);
+  }
+  return b;
+}
+
+function tile(item: TrayItem): HTMLButtonElement {
+  const name = tileName(item);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tile';
+  b.dataset.testid = `tile-${name}`;
+  const icon = document.createElement('span');
+  icon.className = 'tile-icon';
+  const src = tileIcon(item);
+  if (src !== null) {
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '';
+    img.draggable = false;
+    img.style.width = `${TILE_ICON.w}px`;
+    img.style.height = `${TILE_ICON.h}px`;
+    icon.append(img);
+  }
+  const label = document.createElement('span');
+  label.className = 'tile-label';
+  label.textContent = COPY[name];
+  b.append(icon, label);
+  markTile(b, item);
+  return b;
+}
+
+/** 右の列のトレイ。上にタブ、その下に選んだタブのタイルを縦に並べる（ほかのタブのタイルは DOM に置かない）。 */
+function buildTray(tray: HTMLElement): void {
+  const tabs = document.createElement('div');
+  tabs.className = 'tray-tabs';
+  tabs.setAttribute('role', 'tablist');
+  const panel = document.createElement('div');
+  panel.className = 'tray-tiles';
+  panel.setAttribute('role', 'tabpanel');
+  const tiles = TRAY.map((t) => t.tiles.map(tile));
+  const buttons = TRAY.map((t, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tray-tab';
+    b.setAttribute('role', 'tab');
+    b.dataset.tone = t.tone;
+    b.textContent = t.label;
+    b.addEventListener('click', () => show(i));
+    return b;
+  });
+
+  function show(index: number): void {
+    buttons.forEach((b, i) => {
+      b.setAttribute('aria-selected', String(i === index));
+      b.tabIndex = i === index ? 0 : -1;
+    });
+    panel.dataset.tone = TRAY[index].tone;
+    panel.replaceChildren(...tiles[index]);
+  }
+
+  tabs.append(...buttons);
+  tray.append(tabs, panel);
+  show(0);
+}
 
 /**
- * コース作り画面の仮。左の列の一番上に ＜（もどる）があるだけ。Task 15 で置き換える。
+ * コース作り画面（DES-12, REQ-EDT-01, REQ-EDT-02）。左の列に ＜ もどる・番号・↶ もどす・▶ はしらせる、
+ * 中央に canvas、右の列にトレイ。コースを読み込んだら、ストア・描画器・コントローラーをつなぐ。
+ * 編集は自動保存に渡し、画面を離れる前に保存待ちを書き出す。
  */
-export function createEditorScreen(_ctx: AppContext, router: Router, courseId: string): Screen {
+export function createEditorScreen(ctx: AppContext, router: Router, courseId: string): Screen {
   let el: HTMLElement | null = null;
+  let controller: EditorController | null = null;
+  let unsubscribe: (() => void) | null = null;
+  let leaving = false;
+
+  /** 保存待ちを書き出してから移る（もどる・はしらせる）。 */
+  async function leave(route: Route): Promise<void> {
+    if (leaving) return;
+    leaving = true;
+    await ctx.autosaver.flush();
+    router.go(route);
+  }
+
+  async function load(parts: {
+    canvas: HTMLCanvasElement;
+    tray: HTMLElement;
+    number: HTMLElement;
+    undo: HTMLButtonElement;
+  }): Promise<void> {
+    let course: Course | null = null;
+    try {
+      course = await ctx.repo.get(courseId);
+    } catch (e) {
+      console.warn('course load failed', e);
+    }
+    if (el === null) return; // 読み込み中に画面を離れた
+    if (course === null) {
+      router.go({ name: 'list' });
+      return;
+    }
+    const store = new EditorStore(course, { onSave: (c) => ctx.autosaver.schedule(c) });
+    controller = new EditorController(parts.canvas, parts.tray, store, new Renderer(parts.canvas));
+    parts.number.textContent = String(course.seq);
+    const syncUndo = (): void => {
+      parts.undo.disabled = !store.canUndo();
+    };
+    unsubscribe = store.subscribe(syncUndo);
+    syncUndo();
+    parts.undo.addEventListener('click', () => store.undo());
+    setDebug('store', store);
+    setDebug('editor', controller);
+  }
+
   return {
     mount(root) {
       el = document.createElement('div');
@@ -14,18 +209,36 @@ export function createEditorScreen(_ctx: AppContext, router: Router, courseId: s
 
       const left = document.createElement('div');
       left.className = 'editor-left';
-      const back = document.createElement('button');
-      back.type = 'button';
-      back.className = 'btn btn-icon';
-      back.setAttribute('aria-label', COPY.back);
-      back.textContent = '＜';
-      back.addEventListener('click', () => router.go({ name: 'list' }));
-      left.append(back);
+      const back = columnButton('btn btn-icon', COPY.back, '＜', false);
+      back.addEventListener('click', () => void leave({ name: 'list' }));
+      const number = document.createElement('div');
+      number.className = 'editor-number';
+      number.dataset.testid = 'course-number';
+      const undo = columnButton('btn editor-btn', COPY.undo, '↶', true);
+      undo.disabled = true;
+      const run = columnButton('btn editor-btn editor-run', COPY.run, '▶', true);
+      run.addEventListener('click', () => void leave({ name: 'race', courseId }));
+      left.append(back, number, undo, run);
 
-      el.append(left);
+      const stage = document.createElement('div');
+      stage.className = 'editor-stage';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'editor-canvas';
+      stage.append(canvas);
+
+      const tray = document.createElement('div');
+      tray.className = 'editor-tray';
+      buildTray(tray);
+
+      el.append(left, stage, tray);
       root.append(el);
+      void load({ canvas, tray, number, undo });
     },
     unmount() {
+      controller?.dispose();
+      controller = null;
+      unsubscribe?.();
+      unsubscribe = null;
       el?.remove();
       el = null;
     },

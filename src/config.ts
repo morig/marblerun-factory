@@ -67,6 +67,12 @@ export const PART_HIT_TOLERANCE_PX = 10;
 export const ROTATE_HANDLE_OFFSET_PX = 36;
 export const SELECTION_PAD_PX = 4;
 export const TRASH_OFFSET_PX = 28;
+/** 置けなかった部品を揺らす時間（ms）、横の振れ幅（CSS px）、その間の往復の回数（DES-11）。 */
+export const REJECT_SHAKE_MS = 300;
+export const REJECT_SHAKE_PX = 6;
+export const REJECT_SHAKE_CYCLES = 3;
+/** トレイのタイルの絵（CSS px）。部品は絵の枠の fill の割合に収める。くぎは半径 nailPx の丸（DES-12）。 */
+export const TILE_ICON = { w: 56, h: 30, fill: 0.8, nailPx: 7 } as const;
 export const HIT_MIN_INTERVAL_MS = 80;
 export const HIT_MAX_PER_SECOND = 12;
 export const START_POS = { x: 80, y: 3 };

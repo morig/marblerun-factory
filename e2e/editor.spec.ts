@@ -1,0 +1,256 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { AppContext } from '../src/app/router';
+import type { EditorController } from '../src/editor/controller';
+import type { EditorStore } from '../src/editor/store';
+import type { Part } from '../src/model/types';
+import { handlePositions, type HandleId } from '../src/render/handles';
+import { explorableBounds, visibleSize, type CameraView } from '../src/render/view';
+
+/** What the e2e build puts on window.__mr (src/app/debug.ts). */
+type Mr = { store: EditorStore; editor: EditorController; ctx: AppContext };
+type Point = { x: number; y: number };
+
+let courseId = '';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./');
+  // Start every test from an empty database, then reload so the app reads it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.deleteDatabase('marblerun');
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+        req.onblocked = () => resolve();
+      }),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await expect(page).toHaveURL(/#\/edit\//);
+  courseId = decodeURIComponent(new URL(page.url()).hash.slice('#/edit/'.length));
+  await page.waitForFunction(() => window.__mr?.editor !== undefined);
+});
+
+async function canvasBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+  return (await page.locator('canvas').boundingBox())!;
+}
+
+async function center(locator: Locator): Promise<Point> {
+  const b = (await locator.boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+/** A world point (u) as a page point (CSS px). */
+async function worldPoint(page: Page, x: number, y: number): Promise<Point> {
+  const box = await canvasBox(page);
+  const s = await page.evaluate(([x, y]) => (window.__mr as unknown as Mr).editor.worldToScreen({ x, y }), [x, y]);
+  return { x: box.x + s.x, y: box.y + s.y };
+}
+
+async function dragTo(page: Page, from: Point, to: Point): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+async function tap(page: Page, at: Point): Promise<void> {
+  await page.mouse.click(at.x, at.y);
+}
+
+async function parts(page: Page): Promise<Part[]> {
+  return page.evaluate(() => (window.__mr as unknown as Mr).store.course.parts);
+}
+
+async function shapes(page: Page): Promise<Part[]> {
+  return (await parts(page)).filter((p) => p.kind === 'shape');
+}
+
+async function partById(page: Page, id: string): Promise<Part | undefined> {
+  return (await parts(page)).find((p) => p.id === id);
+}
+
+async function view(page: Page): Promise<CameraView> {
+  return page.evaluate(() => (window.__mr as unknown as Mr).editor.view);
+}
+
+/** Drags a tile of a tab onto the world point (x, y) and returns the id of the part it added. */
+async function place(page: Page, tab: string, tile: string, x: number, y: number): Promise<string> {
+  await page.getByRole('tab', { name: tab }).click();
+  const before = new Set((await parts(page)).map((p) => p.id));
+  await dragTo(page, await center(page.getByTestId(`tile-${tile}`)), await worldPoint(page, x, y));
+  const added = (await parts(page)).filter((p) => !before.has(p.id));
+  expect(added).toHaveLength(1);
+  return added[0].id;
+}
+
+/** Where a selection handle of a part is drawn, as a page point. */
+async function handleAt(page: Page, id: string, handle: HandleId): Promise<Point> {
+  const box = await canvasBox(page);
+  const part = (await partById(page, id))!;
+  const at = handlePositions(part, await view(page), { width: box.width, height: box.height })[handle];
+  return { x: box.x + at.x, y: box.y + at.y };
+}
+
+/** The right edge of the visible world (u). */
+async function rightEdge(page: Page): Promise<number> {
+  const box = await canvasBox(page);
+  const v = await view(page);
+  return v.cx + visibleSize({ width: box.width, height: box.height }, v.zoom).w / 2;
+}
+
+async function explorableMaxX(page: Page): Promise<number> {
+  return explorableBounds(await page.evaluate(() => (window.__mr as unknown as Mr).store.course)).maxX;
+}
+
+/** Drags empty space (the row y = 15u, where nothing is placed in these tests) to the left, several times. */
+async function scrollLeft(page: Page, times: number): Promise<void> {
+  for (let i = 0; i < times; i++) {
+    const box = await canvasBox(page);
+    const row = await worldPoint(page, 0, 15);
+    const from = { x: box.x + box.width * 0.7, y: row.y };
+    await dragTo(page, from, { x: from.x - 250, y: from.y });
+  }
+}
+
+test('[REQ-EDT-01] the left column shows back, the course number, undo and run', async ({ page }) => {
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  for (const n of ['もどる', 'もどす', 'はしらせる']) {
+    const b = (await page.getByRole('button', { name: n }).boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + 1);
+  }
+  await expect(page.getByTestId('course-number')).toHaveText('1');
+});
+
+test('[REQ-EDT-02] each tray tab shows its parts', async ({ page }) => {
+  await page.getByRole('tab', { name: 'うごく' }).click();
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  for (const t of ['rect', 'circle', 'triangle', 'nail']) {
+    await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
+    expect((await page.getByTestId(`tile-${t}`).boundingBox())!.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
+  }
+  await page.getByRole('tab', { name: 'ちから' }).click();
+  for (const t of ['spring', 'cannon', 'fan']) await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
+});
+
+test('[REQ-EDT-02][REQ-PRT-01] dragging a tile onto the course adds a part of that group', async ({ page }) => {
+  await page.getByRole('tab', { name: 'うごく' }).click();
+  await dragTo(page, await center(page.getByTestId('tile-rect')), await worldPoint(page, 80, 8));
+  const added = await shapes(page);
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({ kind: 'shape', shape: 'rect', mobility: 'free' });
+});
+
+test('[REQ-EDT-03][REQ-PRT-11] tap selects, drag moves, corner resizes, rotate turns, trash deletes', async ({ page }) => {
+  const id = await place(page, 'うごかない', 'rect', 80, 8);
+  const selection = () => page.evaluate(() => (window.__mr as unknown as Mr).store.selection);
+
+  // Tap: empty space clears the selection, the part selects it.
+  await tap(page, await worldPoint(page, 80, 14));
+  expect(await selection()).toBeNull();
+  await tap(page, await worldPoint(page, 80, 8));
+  expect(await selection()).toEqual({ kind: 'part', partId: id });
+
+  // Drag the part: it moves.
+  await dragTo(page, await worldPoint(page, 80, 8), await worldPoint(page, 83, 9));
+  let p = (await partById(page, id))!;
+  expect(p.x).toBeCloseTo(83, 1);
+  expect(p.y).toBeCloseTo(9, 1);
+
+  // Drag the se corner to the lower right: w and h both grow.
+  const before = p;
+  const se = await handleAt(page, id, 'se');
+  await dragTo(page, se, { x: se.x + 40, y: se.y + 30 });
+  p = (await partById(page, id))!;
+  expect(p.w).toBeGreaterThan(before.w);
+  expect(p.h).toBeGreaterThan(before.h);
+
+  // Drag ↻ along an arc around the centre, an eighth of a turn clockwise.
+  const c = await worldPoint(page, p.x, p.y);
+  const r = await handleAt(page, id, 'rotate');
+  const radius = Math.hypot(r.x - c.x, r.y - c.y);
+  const start = Math.atan2(r.y - c.y, r.x - c.x);
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    const a = start + (Math.PI / 4) * (i / 10);
+    await page.mouse.move(c.x + Math.cos(a) * radius, c.y + Math.sin(a) * radius);
+  }
+  await page.mouse.up();
+  p = (await partById(page, id))!;
+  expect(p.angle).not.toBe(0);
+  expect(p.angle).toBeCloseTo(Math.PI / 4, 1);
+
+  // Tap 🗑: the part is gone.
+  await tap(page, await handleAt(page, id, 'trash'));
+  expect(await partById(page, id)).toBeUndefined();
+});
+
+test('[REQ-EDT-04] undo reverts the last change', async ({ page }) => {
+  const undo = page.getByRole('button', { name: 'もどす' });
+  await expect(undo).toBeDisabled();
+  await place(page, 'うごかない', 'rect', 80, 8);
+  expect(await shapes(page)).toHaveLength(1);
+  await undo.click();
+  expect(await shapes(page)).toHaveLength(0);
+  await expect(undo).toBeDisabled();
+});
+
+test('[REQ-EDT-05][REQ-EDT-08][AG-02] a free part placed in mid-air stays put and gets a warning ghost', async ({ page }, testInfo) => {
+  const id = await place(page, 'うごく', 'rect', 80, 8);
+  const placed = (await partById(page, id))!;
+  expect(placed.x).toBeCloseTo(80, 1);
+  expect(placed.y).toBeCloseTo(8, 1);
+  await page.waitForTimeout(1000);
+  expect(await partById(page, id)).toEqual(placed);
+  const ghosts = await page.evaluate(() => (window.__mr as unknown as Mr).store.ghosts);
+  expect(ghosts).toHaveLength(1);
+  expect(ghosts[0].partId).toBe(id);
+  // The ⚠ on the canvas is checked by eye (Step 5 of the task).
+  await page.screenshot({ path: testInfo.outputPath('ghost.png') });
+});
+
+test('[REQ-CRS-02] the view scrolls one screen beyond the parts but no further, and the area grows when a part is placed near its edge', async ({ page }) => {
+  // A new course's explorable area is about as wide as the first view, so first give it room to scroll sideways.
+  await place(page, 'うごかない', 'rect', 94, 6);
+  await scrollLeft(page, 6);
+  const firstEdge = await rightEdge(page);
+  expect(firstEdge).toBeCloseTo(await explorableMaxX(page), 3);
+
+  // A part near the right edge widens the area: the same drags now go further.
+  await place(page, 'うごかない', 'rect', firstEdge - 3, 6);
+  await scrollLeft(page, 6);
+  const secondEdge = await rightEdge(page);
+  expect(secondEdge).toBeCloseTo(await explorableMaxX(page), 3);
+  expect(secondEdge).toBeGreaterThan(firstEdge + 1);
+});
+
+test('[REQ-CRS-01] scrolling empty space moves the view horizontally and vertically', async ({ page }) => {
+  // Room to scroll sideways (see the test above).
+  await place(page, 'うごかない', 'rect', 94, 6);
+  const before = await view(page);
+  const box = await canvasBox(page);
+  const from = { x: box.x + box.width / 2, y: (await worldPoint(page, 0, 15)).y };
+  await dragTo(page, from, { x: from.x - 120, y: from.y - 80 });
+  const after = await view(page);
+  // The content follows the finger: dragging up and left shows what lies down and to the right.
+  expect(after.cx).toBeGreaterThan(before.cx);
+  expect(after.cy).toBeGreaterThan(before.cy);
+});
+
+test('[REQ-CRS-04] edits survive a reload, and are saved at once when the app is hidden', async ({ page }) => {
+  const id = await place(page, 'うごかない', 'rect', 80, 8);
+  const saved = await page.evaluate(async (courseId) => {
+    const { ctx } = window.__mr as unknown as Mr;
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 0)); // let the flush start its write
+    const course = await ctx.repo.get(courseId);
+    return course?.parts.map((p) => p.id) ?? [];
+  }, courseId);
+  expect(saved).toContain(id);
+
+  await page.reload();
+  await page.waitForFunction(() => window.__mr?.store !== undefined);
+  expect((await parts(page)).map((p) => p.id)).toContain(id);
+});
