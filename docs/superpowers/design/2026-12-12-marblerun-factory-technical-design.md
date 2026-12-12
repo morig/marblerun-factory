@@ -248,6 +248,6 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 要件 ID は仕様書で `[REQ-xxx-nn]` `[AG-nn]` と書いて定義する
 - 設計: この文書の各 `### DES-nn` 見出しの「要件:」「モジュール:」行
 - 計画: 各タスクの `**Traces:**` 行
-- 自動テスト: テスト名に `[REQ-xxx-nn]` を含める（`tests/**/*.test.ts`, `e2e/**/*.spec.ts`）
+- 自動テスト: テスト名に `[REQ-xxx-nn]` を含める（`tests/**/*.test.ts`, `e2e/**/*.spec.ts`）。ただし `tests/trace/` はチェッカー自身のテスト（ID を含む見本データ）なので検証の数に入れない。要件のテストをここに置かないこと
 - 手動確認: `manual-checks.md` の `- [ ] [MC-nn] (ID, ...)` 行
 - `npm run trace` は対応表 `docs/superpowers/traceability.md` を作り、抜けを表示する。`--strict` では、要件ごとに 設計・タスク・検証（テストか手動確認）のどれかが欠けている、または「モジュール:」のファイルが存在しないときに失敗する。最後のタスクで CI の check に `--strict` を加える
