@@ -153,15 +153,20 @@ export class GestureRecognizer {
 const HANDLE_TIE_ORDER: readonly HandleId[] = ['trash', 'rotate', 'nw', 'ne', 'sw', 'se'];
 
 /**
- * 指（画面座標 p）が何に触れたか。優先順は、選択中の部品のハンドル → くぎ → 部品 → 何もない所（DES-11, AG-01）。
+ * 指（画面座標 p）が何に触れたか。優先順は、選択中の部品のハンドル（と、その部品のくぎ）→ 選択中のくぎ → 部品 → 何もない所（DES-11, AG-01）。
  * ハンドルとくぎは画面上の HANDLE_HIT_PX 以内。部品は輪郭から PART_HIT_TOLERANCE_PX 以内（世界座標の u に直して測る）。
- * ハンドル（🗑・↻・四すみ）は1つの優先度で、複数が範囲に入るときは指にいちばん近いものを選ぶ。🗑 は右上の角から約 40px
- * しかなく、順番だけで決めると、角を引っぱるつもりの指が 🗑 に取られて部品を消してしまうため。まったく同じ近さのときだけ
- * 🗑 → ↻ → 四すみの順。
- * ハンドルが範囲に入っていて、指が選択中の部品の輪郭の中（許容 0）にあるときは、部品の中心も「動かす」候補として同じ段で
- * 近さを比べる（数 px の部品は四すみの範囲に覆われて、それだけでは動かせなくなるため）。ハンドルが範囲になければ、
- * 選択中の部品の上でも、くぎ → 部品の順に調べる（部品の中ほどのくぎを、選択したままでも引っぱれる）。
- * スタート・ゴールは動かすだけなので、ハンドルを持たない。くぎも近いものが勝ち、選択の有無によらずどの部品のものも対象。
+ *
+ * くぎは「部品を先に選び、そのあとでくぎ」。選んでいない部品のくぎは当たりの対象にしない（開いたときの縮尺では、
+ * 中心にくぎを打った標準の板は幅が 36px ほどしかなく、くぎが 28px の範囲で板まるごとを覆って、板を選べず・動かせなくなるため）。
+ * - 部品を選んでいる間: ハンドル（🗑・↻・四すみ）と、その部品のくぎが同じ段で、指にいちばん近いものを選ぶ。
+ *   くぎを返しても、それはタップのときだけ「くぎを選ぶ」意味で、ドラッグは部品を動かす（controller.ts が決める）。
+ *   まったく同じ近さのときは ハンドル（🗑 → ↻ → 四すみ）→ くぎ → 部品の中心 の順。
+ *   🗑 は右上の角から約 40px しかなく、順番だけで決めると、角を引っぱるつもりの指が 🗑 に取られて部品を消してしまうため、近さで決める。
+ * - くぎを選んでいる間: そのくぎが、範囲内なら最初の候補（ドラッグで動かす・部品の外へ出すと抜く）。範囲外なら、部品 → 何もない所。
+ * ハンドルかくぎが範囲に入っていて、指が選択中の部品の輪郭から許容（PART_HIT_TOLERANCE_PX）以内にあるときは、
+ * 部品の中心も「動かす」候補として同じ段で近さを比べる（数 px の部品は四すみの範囲に覆われて、それだけでは動かせなくなるため）。
+ * 範囲になければ、選択中の部品の上でも、ほかの部品と同じに上にあるものから調べる。
+ * スタート・ゴールは動かすだけなので、ハンドルを持たない。
  */
 export function hitTestEditor(
   course: Course,
@@ -170,8 +175,11 @@ export function hitTestEditor(
   vp: Viewport,
   p: Vec2,
 ): HitTarget {
-  const selected = selection?.kind === 'part' ? findPart(course, selection.partId) : undefined;
-  if (selected && !isMarker(selected)) {
+  const world = screenToWorld(p, view, vp);
+  const tolerance = PART_HIT_TOLERANCE_PX / viewScale(view, vp);
+  const selected = selection ? findPart(course, selection.partId) : undefined;
+
+  if (selection?.kind === 'part' && selected && !isMarker(selected)) {
     const positions = handlePositions(selected, view, vp);
     let best: HitTarget | undefined;
     let bestDistance = Infinity;
@@ -182,32 +190,26 @@ export function hitTestEditor(
         bestDistance = d;
       }
     }
-    if (best && pointInPart(selected, screenToWorld(p, view, vp), 0)) {
+    if (selected.kind === 'shape') {
+      for (let index = 0; index < selected.nails.length; index++) {
+        const d = distance(worldToScreen(localToWorld(selected, selected.nails[index]), view, vp), p);
+        if (d <= HANDLE_HIT_PX && d < bestDistance) {
+          best = { kind: 'nail', partId: selected.id, index };
+          bestDistance = d;
+        }
+      }
+    }
+    if (best && pointInPart(selected, world, tolerance)) {
       if (distance(worldToScreen(selected, view, vp), p) < bestDistance) best = { kind: 'part', partId: selected.id };
     }
     if (best) return best;
-  }
-
-  let nail: HitTarget | undefined;
-  let nailDistance = Infinity;
-  // 後ろの部品ほど上に描かれるので、後ろから見る。同じ近さなら上のものが勝つ。
-  for (let i = course.parts.length - 1; i >= 0; i--) {
-    const part = course.parts[i];
-    if (part.kind !== 'shape') continue;
-    for (let index = 0; index < part.nails.length; index++) {
-      const d = distance(worldToScreen(localToWorld(part, part.nails[index]), view, vp), p);
-      if (d <= HANDLE_HIT_PX && d < nailDistance) {
-        nail = { kind: 'nail', partId: part.id, index };
-        nailDistance = d;
-      }
+  } else if (selection?.kind === 'nail' && selected?.kind === 'shape') {
+    const nail = selected.nails[selection.index];
+    if (nail && distance(worldToScreen(localToWorld(selected, nail), view, vp), p) <= HANDLE_HIT_PX) {
+      return { kind: 'nail', partId: selected.id, index: selection.index };
     }
   }
-  if (nail) return nail;
 
-  const hit = topmostPartAt(
-    course.parts,
-    screenToWorld(p, view, vp),
-    PART_HIT_TOLERANCE_PX / viewScale(view, vp),
-  );
+  const hit = topmostPartAt(course.parts, world, tolerance);
   return hit ? { kind: 'part', partId: hit.id } : { kind: 'empty' };
 }

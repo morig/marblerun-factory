@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GestureRecognizer, hitTestEditor, type GestureIntent, type HitTarget } from '../../src/editor/gestures';
+import { DEFAULT_SIZES, SELECTION_MIN_HALF_PX } from '../../src/config';
 import { localToWorld, worldToLocal } from '../../src/model/geometry';
 import { findPart } from '../../src/model/course';
 import { handlePositions } from '../../src/render/handles';
@@ -408,27 +409,26 @@ describe('hitTestEditor', () => {
     });
 
     it('[AG-01] a touch nearer to a corner than to the rotate handle resizes, and the mirror case rotates', () => {
-      const nearNe = toward(h.ne, h.rotate, 14);
+      const nearNe = toward(h.ne, h.rotate, 20);
       expect(dist(nearNe, h.ne)).toBeLessThan(dist(nearNe, h.rotate));
       expect(dist(nearNe, h.rotate)).toBeLessThanOrEqual(28);
       expect(hitTestEditor(c, sel, v, vp, nearNe)).toMatchObject({ handle: 'ne' });
-      const nearRotate = toward(h.rotate, h.ne, 14);
+      const nearRotate = toward(h.rotate, h.ne, 20);
       expect(dist(nearRotate, h.rotate)).toBeLessThan(dist(nearRotate, h.ne));
       expect(dist(nearRotate, h.ne)).toBeLessThanOrEqual(28);
       expect(hitTestEditor(c, sel, v, vp, nearRotate)).toMatchObject({ handle: 'rotate' });
     });
 
-    it('[AG-01] a touch nearer to the rotate handle than to the trash rotates', () => {
-      const p = toward(h.rotate, h.trash, 14);
-      expect(dist(p, h.rotate)).toBeLessThan(dist(p, h.trash));
-      expect(dist(p, h.trash)).toBeLessThanOrEqual(28);
-      expect(hitTestEditor(c, sel, v, vp, p)).toMatchObject({ handle: 'rotate' });
+    it('[AG-01] the minimum selection frame keeps the rotate handle and the trash out of each other\'s reach', () => {
+      // Without the minimum a tiny part put them under one finger; now there is no touch within 28px of both.
+      expect(dist(h.rotate, h.trash)).toBeGreaterThan(2 * 28);
     });
   });
 
   describe('handles at exactly the same distance go in the order trash, rotate, nw, ne, sw, se', () => {
     // Numbers that are exact in floating point, so that the distances really are equal: a 360px-high canvas gives
-    // 40px per u, so a 0.25u part has its corners 5 + 4 (selection padding) = 9px from the centre (400, 180).
+    // 40px per u, so a 0.25u part is 5 + 4 (selection padding) = 9px from its centre (400, 180) to the frame, which is
+    // below the 28px minimum: the frame is the minimum one, with its corners 28px from the centre.
     const exactVp = { width: 800, height: 360 };
     const exactView = { cx: 4.5, cy: 10, zoom: 1 };
     const c = course([fixed('rect', 4.5, 10, 0.25, 0.25, 0, 'p')]);
@@ -438,26 +438,26 @@ describe('hitTestEditor', () => {
     const at = (dx: number, dy: number) => ({ x: centre.x + dx, y: centre.y + dy });
 
     it('[AG-01] the handles sit where the numbers above say', () => {
-      expect(h.ne).toEqual(at(9, -9));
-      expect(h.nw).toEqual(at(-9, -9));
-      expect(h.trash).toEqual(at(37, -37));
-      expect(h.rotate).toEqual(at(0, -45));
+      expect(h.ne).toEqual(at(28, -28));
+      expect(h.nw).toEqual(at(-28, -28));
+      expect(h.trash).toEqual(at(56, -56));
+      expect(h.rotate).toEqual(at(0, -64));
     });
 
     it('[AG-01] a tie between the trash and the ne corner goes to the trash', () => {
-      const p = at(23, -23); // 14*sqrt(2) = 19.8px from each; the rotate handle is 31.8px away
+      const p = at(42, -42); // 14*sqrt(2) = 19.8px from each; the rotate handle is 47px away
       expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.trash.x, p.y - h.trash.y));
       expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'trash', partId: 'p' });
     });
 
     it('[AG-01] a tie between the rotate handle and the ne corner goes to the rotate handle', () => {
-      const p = at(4.5, -27); // equally far from rotate and ne; nw is farther and the trash is out of range
+      const p = at(14, -46); // 22.8px from rotate and from ne; nw is farther and the trash is out of range
       expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.rotate.x, p.y - h.rotate.y));
       expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'rotate', partId: 'p' });
     });
 
     it('[AG-01] a tie between the nw and ne corners goes to nw', () => {
-      const p = at(0, -9);
+      const p = at(0, -28); // 28px from each, which is still in range
       expect(Math.hypot(p.x - h.ne.x, p.y - h.ne.y)).toBe(Math.hypot(p.x - h.nw.x, p.y - h.nw.y));
       expect(hitTestEditor(c, sel, exactView, exactVp, p)).toEqual({ kind: 'handle', handle: 'nw', partId: 'p' });
     });
@@ -482,57 +482,77 @@ describe('hitTestEditor', () => {
     expect(hitTestEditor(c, sel, v, vp, h.se)).toEqual({ kind: 'handle', handle: 'se', partId: 'p' });
   });
 
-  it('[AG-01] a nail is hit within 28px of where it is drawn: converted from the part\'s local frame', () => {
+  it('[AG-01] the selected nail is hit within 28px of where it is drawn: converted from the part\'s local frame', () => {
     const nails = [{ x: 0.6, y: 0 }, { x: -0.6, y: 0 }];
     const d = free('rect', 4.5, 10, 1.6, 0.8, Math.PI / 2, nails, 'd'); // turned a quarter: the nails sit above and below the centre
     const c = course([d]);
     for (const [index, nail] of nails.entries()) {
+      const sel = { kind: 'nail', partId: 'd', index } as const;
       const s = worldToScreen(localToWorld(d, nail), v, vp);
-      expect(hitTestEditor(c, null, v, vp, { x: s.x + 20, y: s.y })).toEqual({ kind: 'nail', partId: 'd', index });
-      expect(hitTestEditor(c, null, v, vp, { x: s.x + 27, y: s.y })).toEqual({ kind: 'nail', partId: 'd', index });
-      expect(hitTestEditor(c, null, v, vp, { x: s.x + 29, y: s.y })).not.toMatchObject({ kind: 'nail' });
+      expect(hitTestEditor(c, sel, v, vp, { x: s.x + 20, y: s.y })).toEqual({ kind: 'nail', partId: 'd', index });
+      expect(hitTestEditor(c, sel, v, vp, { x: s.x + 27, y: s.y })).toEqual({ kind: 'nail', partId: 'd', index });
+      expect(hitTestEditor(c, sel, v, vp, { x: s.x + 29, y: s.y })).not.toMatchObject({ kind: 'nail' });
     }
     // Where the nail would be if the part were not turned (to the side of the centre) is not a nail.
     const unturned = worldToScreen({ x: 4.5 + 0.6, y: 10 }, v, vp);
-    expect(hitTestEditor(c, null, v, vp, unturned)).not.toMatchObject({ kind: 'nail' });
+    expect(hitTestEditor(c, { kind: 'nail', partId: 'd', index: 0 }, v, vp, unturned)).not.toMatchObject({ kind: 'nail' });
   });
 
-  it('[AG-01] a nail beats the part it sits on, and a nail of an unselected part is hit', () => {
-    const d = free('rect', 4.5, 10, 2, 1, 0, [{ x: 0.5, y: 0 }], 'd');
+  it('[AG-01] a nail of the selected part is hit within 28px, from the part\'s local frame, when no handle is nearer', () => {
+    const nails = [{ x: 0.6, y: 0 }];
+    const d = free('rect', 4.5, 10, 3, 2, Math.PI / 2, nails, 'd'); // a quarter turn: the nail sits above the centre
     const c = course([d]);
-    const s = worldToScreen({ x: 5, y: 10 }, v, vp);
-    expect(hitTestEditor(c, null, v, vp, s)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
-    expect(hitTestEditor(c, { kind: 'part', partId: 'other' }, v, vp, s)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    const sel = { kind: 'part', partId: 'd' } as const;
+    const s = worldToScreen(localToWorld(d, nails[0]), v, vp);
+    expect(hitTestEditor(c, sel, v, vp, { x: s.x + 20, y: s.y })).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    expect(hitTestEditor(c, sel, v, vp, { x: s.x + 29, y: s.y })).not.toMatchObject({ kind: 'nail' });
+    const unturned = worldToScreen({ x: 4.5 + 0.6, y: 10 }, v, vp);
+    expect(hitTestEditor(c, sel, v, vp, unturned)).not.toMatchObject({ kind: 'nail' });
   });
 
-  it('[AG-01] a handle of the selected part beats a nail under it', () => {
+  it('[AG-01] a handle of the selected part beats a nail under it, and without a selection the nail is not a target', () => {
     const base = free('rect', 4.5, 10, 2, 0.4, 0, [], 'd');
     const rotateAt = handlePositions(base, v, vp).rotate;
     // Put a nail exactly under the rotate handle.
     const d = { ...base, nails: [worldToLocal(base, screenToWorld(rotateAt, v, vp))] };
     const c = course([d]);
     expect(hitTestEditor(c, { kind: 'part', partId: 'd' }, v, vp, rotateAt)).toEqual({ kind: 'handle', handle: 'rotate', partId: 'd' });
-    expect(hitTestEditor(c, null, v, vp, rotateAt)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    expect(hitTestEditor(c, { kind: 'nail', partId: 'd', index: 0 }, v, vp, rotateAt)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    expect(hitTestEditor(c, null, v, vp, rotateAt)).toEqual(empty); // not selected: nothing there but empty space
   });
 
-  it('[AG-01] the nearest of several nails wins', () => {
+  it('[AG-01] of several nails on the selected part the nearest wins', () => {
     const d = free('rect', 4.5, 10, 2, 1, 0, [{ x: -0.2, y: 0 }, { x: 0.2, y: 0 }, { x: 0.6, y: 0 }], 'd');
     const c = course([d]);
+    const sel = { kind: 'part', partId: 'd' } as const;
     const second = worldToScreen(localToWorld(d, d.nails[1]), v, vp);
     // 0.4u = 17px between neighbours: all three nails are in range of this point, the middle one is nearest.
-    expect(hitTestEditor(c, null, v, vp, { x: second.x + 3, y: second.y })).toEqual({ kind: 'nail', partId: 'd', index: 1 });
+    expect(hitTestEditor(c, sel, v, vp, { x: second.x + 3, y: second.y })).toEqual({ kind: 'nail', partId: 'd', index: 1 });
     const third = worldToScreen(localToWorld(d, d.nails[2]), v, vp);
-    expect(hitTestEditor(c, null, v, vp, { x: third.x - 3, y: third.y })).toEqual({ kind: 'nail', partId: 'd', index: 2 });
+    expect(hitTestEditor(c, sel, v, vp, { x: third.x - 3, y: third.y })).toEqual({ kind: 'nail', partId: 'd', index: 2 });
   });
 
-  it('[AG-01] the nearest nail wins across different parts', () => {
+  it('[AG-01] with a nail selected, that nail is the first candidate even when another nail is nearer', () => {
+    const d = free('rect', 4.5, 10, 2, 1, 0, [{ x: -0.2, y: 0 }, { x: 0.2, y: 0 }], 'd');
+    const c = course([d]);
+    const second = worldToScreen(localToWorld(d, d.nails[1]), v, vp);
+    const touch = { x: second.x + 1, y: second.y }; // on the second nail, 17px from the first
+    expect(hitTestEditor(c, { kind: 'nail', partId: 'd', index: 0 }, v, vp, touch)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    expect(hitTestEditor(c, { kind: 'nail', partId: 'd', index: 1 }, v, vp, touch)).toEqual({ kind: 'nail', partId: 'd', index: 1 });
+  });
+
+  it('[AG-01] only the selected part\'s nails are targets: a nail of another part under the finger is not', () => {
     const a = free('rect', 4.5, 10, 2, 1, 0, [{ x: 0.3, y: 0 }], 'a');
     const b = free('rect', 4.5, 10.02, 2, 1, 0, [{ x: 0.5, y: 0 }], 'b');
     const c = course([a, b]);
     const sa = worldToScreen(localToWorld(a, a.nails[0]), v, vp);
-    expect(hitTestEditor(c, null, v, vp, { x: sa.x, y: sa.y })).toEqual({ kind: 'nail', partId: 'a', index: 0 });
     const sb = worldToScreen(localToWorld(b, b.nails[0]), v, vp);
-    expect(hitTestEditor(c, null, v, vp, { x: sb.x, y: sb.y })).toEqual({ kind: 'nail', partId: 'b', index: 0 });
+    // a is selected: its nail wins on both, being the only nail in play (b's, 9px from a's, is ignored).
+    expect(hitTestEditor(c, { kind: 'part', partId: 'a' }, v, vp, sb)).toEqual({ kind: 'nail', partId: 'a', index: 0 });
+    expect(hitTestEditor(c, { kind: 'part', partId: 'b' }, v, vp, sa)).toEqual({ kind: 'nail', partId: 'b', index: 0 });
+    // neither is selected: the part on top is hit, nails or not.
+    expect(hitTestEditor(c, null, v, vp, sa)).toEqual({ kind: 'part', partId: 'b' });
+    expect(hitTestEditor(c, null, v, vp, sb)).toEqual({ kind: 'part', partId: 'b' });
   });
 
   it('[AG-01] the part on top (later in the list) wins where parts overlap', () => {
@@ -559,19 +579,16 @@ describe('hitTestEditor', () => {
     for (const id of ['trash', 'rotate', 'nw', 'ne', 'sw', 'se'] as const) {
       expect(hitTestEditor(c, sel, v, vp, h[id])).not.toMatchObject({ kind: 'handle' });
     }
-    // A corner of the selection frame is within the part's tolerance: it moves the marker.
-    expect(hitTestEditor(c, sel, v, vp, h.se)).toEqual({ kind: 'part', partId: start.id });
+    // The marker's own corner is on the marker: it moves it.
+    const corner = worldToScreen({ x: start.x + start.w / 2, y: start.y + start.h / 2 }, v, vp);
+    expect(hitTestEditor(c, sel, v, vp, { x: corner.x - 2, y: corner.y - 2 })).toEqual({ kind: 'part', partId: start.id });
   });
 
   describe('a touch inside the selected part: its centre competes with the handles', () => {
-    it('[AG-01] a touch at the centre of a tiny (0.2u) selected part moves it, though all four corners are in range', () => {
+    it('[AG-01] a touch at the centre of a tiny (0.2u) selected part moves it', () => {
       const c = course([fixed('rect', 4.5, 10, 0.2, 0.2, 0, 'p')]);
       const sel = { kind: 'part', partId: 'p' } as const;
       const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
-      const h = handlePositions(findPart(c, 'p')!, v, vp);
-      for (const id of ['nw', 'ne', 'sw', 'se'] as const) {
-        expect(Math.hypot(h[id].x - centre.x, h[id].y - centre.y)).toBeLessThanOrEqual(28);
-      }
       expect(hitTestEditor(c, sel, v, vp, centre)).toEqual({ kind: 'part', partId: 'p' });
     });
 
@@ -583,13 +600,13 @@ describe('hitTestEditor', () => {
     });
 
     it('[AG-01] a touch inside a selected part that is nearer to its centre than to any handle moves it', () => {
-      const c = course([fixed('rect', 4.5, 10, 2, 0.4, 0, 'p')]);
+      const c = course([fixed('rect', 4.5, 10, 1, 0.4, 0, 'p')]);
       const sel = { kind: 'part', partId: 'p' } as const;
       const h = handlePositions(findPart(c, 'p')!, v, vp);
       const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
-      // 22px from the centre and 27px from the nw corner, inside the part.
+      // 15px from the centre toward the nw corner: 25px from that corner, so the handle is in range, and just inside the part.
       const len = Math.hypot(h.nw.x - centre.x, h.nw.y - centre.y);
-      const p = { x: centre.x + ((h.nw.x - centre.x) / len) * 22, y: centre.y + ((h.nw.y - centre.y) / len) * 22 };
+      const p = { x: centre.x + ((h.nw.x - centre.x) / len) * 15, y: centre.y + ((h.nw.y - centre.y) / len) * 15 };
       expect(Math.hypot(p.x - h.nw.x, p.y - h.nw.y)).toBeLessThanOrEqual(28);
       expect(hitTestEditor(c, sel, v, vp, p)).toEqual({ kind: 'part', partId: 'p' });
     });
@@ -599,6 +616,88 @@ describe('hitTestEditor', () => {
       const c = course([d]);
       const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
       expect(hitTestEditor(c, { kind: 'part', partId: 'd' }, v, vp, centre)).toEqual({ kind: 'nail', partId: 'd', index: 0 });
+    });
+  });
+
+  // The opening view on the phone: zoom 0.415 on a 558x360 canvas is 16.6px per u, so a default 2u plank is 33px wide.
+  describe('at the opening zoom (0.415, 558x360)', () => {
+    const open = { cx: 80, cy: 10, zoom: 0.415 };
+    const phone = { width: 558, height: 360 };
+    const world = { width: 160, height: 180, start: { x: 80, y: 3 }, goal: { x: 80, y: 30 } };
+    const sizes = DEFAULT_SIZES;
+    const screen = (p: { x: number; y: number }) => worldToScreen(p, open, phone);
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+    describe('[AG-01] the default plank nailed at its centre (I2)', () => {
+      const plank = free('rect', 80, 10, sizes.rect.w, sizes.rect.h, 0, [{ x: 0, y: 0 }], 'plank');
+      const c = course([plank], world);
+      const nailAt = screen({ x: 80, y: 10 });
+
+      it('is only 33px wide here, so its nail\'s 28px reach covers the whole plank', () => {
+        expect(dist(screen({ x: 79, y: 10 }), screen({ x: 81, y: 10 }))).toBeLessThan(36);
+      });
+
+      it('an unselected plank: a touch on its nail hits the plank, so it can be selected and moved', () => {
+        expect(hitTestEditor(c, null, open, phone, nailAt)).toEqual({ kind: 'part', partId: 'plank' });
+        expect(hitTestEditor(c, null, open, phone, { x: nailAt.x + 12, y: nailAt.y })).toEqual({ kind: 'part', partId: 'plank' });
+      });
+
+      it('the plank selected: a touch on its nail hits the nail (a tap selects it; a drag still moves the plank)', () => {
+        const sel = { kind: 'part', partId: 'plank' } as const;
+        expect(hitTestEditor(c, sel, open, phone, nailAt)).toEqual({ kind: 'nail', partId: 'plank', index: 0 });
+        expect(hitTestEditor(c, sel, open, phone, { x: nailAt.x + 12, y: nailAt.y })).toEqual({ kind: 'nail', partId: 'plank', index: 0 });
+      });
+
+      it('the nail selected: the same touch hits the nail', () => {
+        const sel = { kind: 'nail', partId: 'plank', index: 0 } as const;
+        expect(hitTestEditor(c, sel, open, phone, nailAt)).toEqual({ kind: 'nail', partId: 'plank', index: 0 });
+      });
+
+      it('the nail selected: a touch beyond its reach on the plank hits the plank, and on empty space hits nothing', () => {
+        const long = free('rect', 80, 10, 6, 0.25, 0, [{ x: 0, y: 0 }], 'long'); // a 6u seesaw: 100px wide
+        const seesaw = course([long], world);
+        const sel = { kind: 'nail', partId: 'long', index: 0 } as const;
+        const at = screen({ x: 80, y: 10 });
+        expect(hitTestEditor(seesaw, sel, open, phone, { x: at.x + 40, y: at.y })).toEqual({ kind: 'part', partId: 'long' });
+        expect(hitTestEditor(seesaw, sel, open, phone, { x: at.x, y: at.y - 60 })).toEqual(empty);
+      });
+    });
+
+    describe('[AG-01] the default circle, selected (I3)', () => {
+      const circle = free('circle', 80, 10, sizes.circle.w, sizes.circle.h, 0, [], 'ball');
+      const c = course([circle], world);
+      const sel = { kind: 'part', partId: 'ball' } as const;
+      const centre = screen({ x: 80, y: 10 });
+      const h = handlePositions(circle, open, phone);
+
+      it('is 10px across, and its selection frame is the 28px minimum on each side', () => {
+        expect(dist(screen({ x: 79.7, y: 10 }), screen({ x: 80.3, y: 10 }))).toBeLessThan(11);
+        expect(h.se.x - centre.x).toBeCloseTo(SELECTION_MIN_HALF_PX);
+        expect(h.se.y - centre.y).toBeCloseTo(SELECTION_MIN_HALF_PX);
+        expect(centre.x - h.nw.x).toBeCloseTo(SELECTION_MIN_HALF_PX);
+      });
+
+      it('a touch 6px and a touch 12px off centre move it, in every direction', () => {
+        for (const r of [6, 12]) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            const touch = { x: centre.x + r * Math.cos(a), y: centre.y + r * Math.sin(a) };
+            expect(hitTestEditor(c, sel, open, phone, touch)).toEqual({ kind: 'part', partId: 'ball' });
+          }
+        }
+      });
+
+      it('a 12px touch toward a corner is within reach of that corner handle, and still moves the part', () => {
+        const touch = { x: centre.x + 12 / Math.SQRT2, y: centre.y + 12 / Math.SQRT2 };
+        expect(dist(touch, h.se)).toBeLessThanOrEqual(28);
+        expect(hitTestEditor(c, sel, open, phone, touch)).toEqual({ kind: 'part', partId: 'ball' });
+      });
+
+      it('a touch on each drawn handle returns that handle (a corner of the minimum frame still resizes)', () => {
+        for (const id of ['nw', 'ne', 'sw', 'se', 'rotate', 'trash'] as const) {
+          expect(hitTestEditor(c, sel, open, phone, h[id])).toEqual({ kind: 'handle', handle: id, partId: 'ball' });
+        }
+      });
     });
   });
 

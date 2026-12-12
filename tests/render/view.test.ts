@@ -119,8 +119,8 @@ describe('handlePositions', () => {
   const v = { cx: 4.5, cy: 10, zoom: 1 };
 
   it('[REQ-EDT-03] the rotate handle sits 36px above the top centre and the trash beyond the top-right corner', () => {
-    const h = handlePositions(fixed('rect', 4.5, 10, 2, 0.4), v, vp);
-    const top = worldToScreen({ x: 4.5, y: 9.8 }, v, vp);
+    const h = handlePositions(fixed('rect', 4.5, 10, 2, 1.4), v, vp);
+    const top = worldToScreen({ x: 4.5, y: 9.3 }, v, vp);
     expect(h.rotate.x).toBeCloseTo(top.x);
     expect(top.y - 4 - h.rotate.y).toBeCloseTo(36);
     expect(h.trash.x).toBeGreaterThan(h.ne.x);
@@ -128,22 +128,22 @@ describe('handlePositions', () => {
   });
 
   it('[REQ-EDT-03] the four corners are the selection frame: the outline grown by 4px on every side', () => {
-    const h = handlePositions(fixed('rect', 4.5, 10, 2, 0.4), v, vp);
+    const h = handlePositions(fixed('rect', 4.5, 10, 2, 1.4), v, vp);
     const s = baseScale(vp);
     expect(h.ne.x - h.nw.x).toBeCloseTo(2 * s + 8);
-    expect(h.se.y - h.ne.y).toBeCloseTo(0.4 * s + 8);
+    expect(h.se.y - h.ne.y).toBeCloseTo(1.4 * s + 8);
     expect(h.nw.y).toBeCloseTo(h.ne.y);
     expect(h.nw.x).toBeCloseTo(h.sw.x);
     expect((h.nw.x + h.ne.x) / 2).toBeCloseTo(worldToScreen({ x: 4.5, y: 10 }, v, vp).x);
   });
 
   it('[REQ-EDT-03] the handles turn with the part, so the rotate handle stays above its local top', () => {
-    const quarter = fixed('rect', 4.5, 10, 2, 0.4, Math.PI / 2);
+    const quarter = fixed('rect', 4.5, 10, 2, 1.4, Math.PI / 2);
     const h = handlePositions(quarter, v, vp);
     const centre = worldToScreen({ x: 4.5, y: 10 }, v, vp);
     // Turned a quarter clockwise, local "up" points to the right on screen.
     expect(h.rotate.y).toBeCloseTo(centre.y);
-    expect(h.rotate.x - centre.x).toBeCloseTo(0.2 * baseScale(vp) + 4 + 36);
+    expect(h.rotate.x - centre.x).toBeCloseTo(0.7 * baseScale(vp) + 4 + 36);
   });
 
   it('[REQ-EDT-03] the handles keep their distance from each other at every angle', () => {
@@ -151,5 +151,46 @@ describe('handlePositions', () => {
     const turned = handlePositions(fixed('rect', 4.5, 10, 0.3, 0.3, 1.1), v, vp);
     const gap = (h: typeof straight): number => Math.hypot(h.trash.x - h.rotate.x, h.trash.y - h.rotate.y);
     expect(gap(turned)).toBeCloseTo(gap(straight));
+  });
+
+  describe('the minimum selection frame', () => {
+    const phone = { width: 558, height: 360 };
+    const open = { cx: 80, cy: 10, zoom: 0.415 }; // 16.6px per u
+
+    it('[AG-01] a part smaller than the minimum gets a frame 28px from its centre on each axis, with ↻ and 🗑 placed from it', () => {
+      const h = handlePositions(fixed('circle', 80, 10, 0.6, 0.6), open, phone); // 10px across
+      const c = worldToScreen({ x: 80, y: 10 }, open, phone);
+      expect(h.nw).toMatchObject({ x: expect.closeTo(c.x - 28), y: expect.closeTo(c.y - 28) });
+      expect(h.se).toMatchObject({ x: expect.closeTo(c.x + 28), y: expect.closeTo(c.y + 28) });
+      expect(h.rotate).toMatchObject({ x: expect.closeTo(c.x), y: expect.closeTo(c.y - 28 - 36) });
+      expect(h.trash).toMatchObject({ x: expect.closeTo(c.x + 28 + 28), y: expect.closeTo(c.y - 28 - 28) });
+    });
+
+    it('[AG-01] the minimum is per axis, in the part\'s own frame: a long thin plank keeps its length and gets 28px of height', () => {
+      const h = handlePositions(fixed('rect', 80, 10, 9, 0.25), open, phone); // 150px long, 4px thick
+      const c = worldToScreen({ x: 80, y: 10 }, open, phone);
+      expect(h.ne.x - c.x).toBeCloseTo(4.5 * 16.6 + 4); // unchanged along its length
+      expect(c.y - h.ne.y).toBeCloseTo(28); // the minimum across it
+      const turned = handlePositions(fixed('rect', 80, 10, 9, 0.25, Math.PI / 2), open, phone);
+      expect(turned.ne.x - c.x).toBeCloseTo(28); // turned a quarter: the 28px is now sideways
+      expect(turned.se.y - c.y).toBeCloseTo(4.5 * 16.6 + 4);
+    });
+
+    it('[AG-01] a part larger than the minimum on both axes has exactly the positions it had before the minimum existed', () => {
+      const big = fixed('rect', 80, 10, 4, 2, 0.3);
+      const h = handlePositions(big, v, vp);
+      const c = worldToScreen(big, v, vp);
+      const s = baseScale(vp);
+      const halfW = 2 * s + 4;
+      const halfH = 1 * s + 4;
+      const at = (x: number, y: number) => ({ x: c.x + Math.cos(0.3) * x - Math.sin(0.3) * y, y: c.y + Math.sin(0.3) * x + Math.cos(0.3) * y });
+      for (const [id, expected] of [
+        ['nw', at(-halfW, -halfH)], ['ne', at(halfW, -halfH)], ['sw', at(-halfW, halfH)], ['se', at(halfW, halfH)],
+        ['rotate', at(0, -halfH - 36)], ['trash', at(halfW + 28, -halfH - 28)],
+      ] as const) {
+        expect(h[id].x).toBeCloseTo(expected.x);
+        expect(h[id].y).toBeCloseTo(expected.y);
+      }
+    });
   });
 });

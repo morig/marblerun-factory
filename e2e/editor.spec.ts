@@ -222,6 +222,44 @@ test('[REQ-EDT-03][REQ-PRT-11] tap selects, drag moves, corner resizes, rotate t
   expect(await partById(page, id)).toBeUndefined();
 });
 
+test('[AG-01][REQ-EDT-03][REQ-PRT-04] a plank nailed at its centre can be selected, moved and deleted at the opening zoom, and its nail moved: tap the plank, tap the nail, drag', async ({ page }) => {
+  expect((await view(page)).zoom).toBeLessThan(0.6); // the opening view: a default plank is a thumb wide
+  const id = await place(page, 'うごく', 'rect', 80, 10);
+  const selection = () => page.evaluate(() => (window.__mr as unknown as Mr).store.selection);
+  const nails = async () => ((await partById(page, id)) as Extract<Part, { kind: 'shape' }>).nails;
+
+  // Nail it at its centre (the nail tile dropped on the plank).
+  await dragTo(page, await center(page.getByTestId('tile-nail')), await worldPoint(page, 80, 10));
+  expect(await nails()).toHaveLength(1);
+  expect(await selection()).toBeNull();
+
+  // Not selected: a drag that starts on the nail moves the plank (and the nail with it) instead of pulling the nail out.
+  await dragTo(page, await worldPoint(page, 80, 10), await worldPoint(page, 82, 10));
+  let p = (await partById(page, id))!;
+  expect(p.x).toBeCloseTo(82, 1);
+  expect(await nails()).toHaveLength(1);
+
+  // Tap the plank on its nail: the plank is selected. Tap the nail again: now the nail is.
+  await tap(page, await worldPoint(page, 82, 10));
+  expect(await selection()).toEqual({ kind: 'part', partId: id });
+  await tap(page, await worldPoint(page, 82, 10));
+  expect(await selection()).toEqual({ kind: 'nail', partId: id, index: 0 });
+
+  // With the nail selected, a drag moves the nail along the plank, and the plank stays.
+  await dragTo(page, await worldPoint(page, 82, 10), await worldPoint(page, 82.6, 10));
+  p = (await partById(page, id))!;
+  expect(p.x).toBeCloseTo(82, 1);
+  expect((await nails())[0].x).toBeCloseTo(0.6, 1);
+
+  // Tap empty space, tap the plank, and delete it with the trash.
+  await tap(page, await worldPoint(page, 80, 14));
+  expect(await selection()).toBeNull();
+  await tap(page, await worldPoint(page, 81.5, 10));
+  expect(await selection()).toEqual({ kind: 'part', partId: id });
+  await tap(page, await handleAt(page, id, 'trash'));
+  expect(await partById(page, id)).toBeUndefined();
+});
+
 test('[REQ-EDT-04] undo reverts the last change', async ({ page }) => {
   const undo = page.getByRole('button', { name: 'もどす' });
   await expect(undo).toBeDisabled();

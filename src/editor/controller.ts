@@ -343,7 +343,7 @@ export class EditorController {
     }
   }
 
-  /** 部品・くぎは選ぶ、何もない所は選択を外す、🗑 は消す。↻ と四すみは何もしない。 */
+  /** 部品・くぎは選ぶ（くぎに当たるのは、部品を選んでいるときのその部品のくぎか、選んであるくぎだけ）、何もない所は選択を外す、🗑 は消す。↻ と四すみは何もしない。 */
   private tap(target: HitTarget): void {
     switch (target.kind) {
       case 'part':
@@ -372,7 +372,15 @@ export class EditorController {
     } else if (target.kind === 'part') {
       this.drag = { kind: 'move', part, from }; // 選んでいなくても、すぐ動かせる
     } else if (target.kind === 'nail') {
-      this.drag = part.kind === 'shape' && part.nails[target.index] ? { kind: 'nail', part, index: target.index, from } : { kind: 'none' };
+      const sel = this.store.selection;
+      const selected = sel?.kind === 'nail' && sel.partId === part.id && sel.index === target.index;
+      if (part.kind !== 'shape' || !part.nails[target.index]) {
+        this.drag = { kind: 'none' };
+      } else if (selected) {
+        this.drag = { kind: 'nail', part, index: target.index, from }; // 選んであるくぎだけが、ドラッグで動く
+      } else {
+        this.drag = { kind: 'move', part, from }; // 部品を選んでいるだけなら、くぎの上からでも部品が動く（くぎも付いてくる）
+      }
     } else if (target.handle === 'trash') {
       this.drag = { kind: 'trash', part };
     } else if (target.handle === 'rotate') {

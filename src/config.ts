@@ -66,6 +66,8 @@ export const HANDLE_HIT_PX = 28;
 export const PART_HIT_TOLERANCE_PX = 10;
 export const ROTATE_HANDLE_OFFSET_PX = 36;
 export const SELECTION_PAD_PX = 4;
+/** 選択枠の、部品のローカルの軸ごとの最小の半分の大きさ（画面 px）。小さい部品でも、四すみ・↻・🗑 が指の届く間隔に離れる（DES-11）。 */
+export const SELECTION_MIN_HALF_PX = 28;
 export const TRASH_OFFSET_PX = 28;
 /** 置けなかった部品を揺らす時間（ms）、横の振れ幅（CSS px）、その間の往復の回数（DES-11）。 */
 export const REJECT_SHAKE_MS = 300;
