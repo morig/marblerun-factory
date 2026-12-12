@@ -92,12 +92,17 @@ interface Preview {
   hidden: string | null;
 }
 
-/** トレイのタイルから引っぱり出している途中。part は最初に動いたときに作る。くぎは avatar（DOM）で見せる。 */
+/**
+ * トレイのタイルから引っぱり出している途中。el は指を捕まえたタイル。part は最初に動いたときに作る。
+ * くぎは avatar（DOM）で見せる。listening は、この指のために window に付けたリスナー（終わったら abort で外す）。
+ */
 interface TileDrag {
   pointerId: number;
+  el: Element;
   item: TrayItem;
   part: Part | null;
   avatar: HTMLElement | null;
+  listening: AbortController;
 }
 
 /** 置けなかった部品を揺らしている途中。started は最初に描いた時刻。 */
@@ -146,11 +151,8 @@ export class EditorController {
     // 捕まえていた指を失ったら cancel として渡す（渡さないと、その指が押されたままになり、次の押し始めを受け付けない）。
     this.on<PointerEvent>(canvas, 'lostpointercapture', (e) => this.onCanvasPointer(e, 'cancel'));
 
+    // 引き出しの続き（move・up など）は、ドラッグの間だけ window で受ける（onTileDown）。
     this.on<PointerEvent>(tray, 'pointerdown', (e) => this.onTileDown(e));
-    this.on<PointerEvent>(tray, 'pointermove', (e) => this.onTileMove(e));
-    this.on<PointerEvent>(tray, 'pointerup', (e) => this.onTileUp(e));
-    this.on<PointerEvent>(tray, 'pointercancel', (e) => this.onTileCancel(e));
-    this.on<PointerEvent>(tray, 'lostpointercapture', (e) => this.onTileCancel(e));
 
     // 画面が隠れた・フォーカスを失った・縦向きの「よこに してね」が出たら、触れている指をすべて忘れる。
     this.on(window, 'blur', () => this.cancelAll());
@@ -176,6 +178,11 @@ export class EditorController {
     return this.current;
   }
 
+  /** トレイのタイルを引き出している途中か（その間、画面はトレイの中身を入れ替えない）。 */
+  get draggingTile(): boolean {
+    return this.tileDrag !== null;
+  }
+
   /** 世界座標を canvas の上の CSS px に。 */
   worldToScreen(p: Vec2): Vec2 {
     return worldToScreen(p, this.current, this.vp);
@@ -186,8 +193,7 @@ export class EditorController {
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
-    this.tileDrag?.avatar?.remove();
-    this.tileDrag = null;
+    this.endTileDrag()?.avatar?.remove();
     this.dropRejectedAvatar();
   }
 
@@ -495,18 +501,31 @@ export class EditorController {
     if (!tile) return;
     e.preventDefault();
     try {
-      // タイルが指を捕まえておく。canvas の上へ出ても、続きのイベントはトレイに届く。
+      // タイルが指を捕まえておく。canvas の上へ出ても、続きのイベントはタイルに届く。
       tile.el.setPointerCapture(e.pointerId);
     } catch {
-      // 捕まえられない指。トレイの上にいる間だけ追える。
+      // 捕まえられない指。続きは指の下の要素に届くが、window で受けるので追える。
     }
     this.shake = null;
-    this.tileDrag = { pointerId: e.pointerId, item: tile.item, part: null, avatar: null };
+    // 続きは window で受ける。捕まえたタイルが DOM から外れると、lostpointercapture は document に、
+    // 離した指の pointerup は指の下の要素（canvas など）に届き、どちらもトレイを通らないため。
+    const listening = new AbortController();
+    const id = e.pointerId;
+    const follow = (type: string, handler: (ev: PointerEvent) => void): void => {
+      window.addEventListener(type, (ev) => {
+        if (ev instanceof PointerEvent && ev.pointerId === id) handler(ev);
+      }, { signal: listening.signal });
+    };
+    follow('pointermove', (ev) => this.onTileMove(ev));
+    follow('pointerup', (ev) => this.onTileUp(ev));
+    follow('pointercancel', () => this.cancelTileDrag());
+    follow('lostpointercapture', (ev) => this.onTileLostCapture(ev));
+    this.tileDrag = { pointerId: id, el: tile.el, item: tile.item, part: null, avatar: null, listening };
   }
 
   private onTileMove(e: PointerEvent): void {
     const drag = this.tileDrag;
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag) return;
     const p = this.toWorld(this.canvasPoint(e));
     if (drag.item.kind === 'nail') {
       this.moveAvatar(drag, e);
@@ -519,15 +538,14 @@ export class EditorController {
 
   /** canvas の上で離したら置く。トレイ（canvas の外）の上で離したら取り消す。 */
   private onTileUp(e: PointerEvent): void {
-    const drag = this.tileDrag;
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!this.tileDrag) return;
     const at = this.canvasPoint(e);
     const overCanvas = at.x >= 0 && at.y >= 0 && at.x <= this.vp.width && at.y <= this.vp.height;
     if (!overCanvas) {
       this.cancelTileDrag();
       return;
     }
-    this.tileDrag = null;
+    const drag = this.endTileDrag()!;
     const point = this.toWorld(at);
     if (drag.item.kind === 'nail') {
       const placed = this.store.apply({ type: 'addNail', point }).ok;
@@ -538,15 +556,28 @@ export class EditorController {
     this.commit({ type: 'add', part }, part, null);
   }
 
-  private onTileCancel(e: PointerEvent): void {
-    if (this.tileDrag && e.pointerId === this.tileDrag.pointerId) this.cancelTileDrag();
+  /**
+   * 捕まえていたタイルが指を失ったら取り消す。タイルの中の子要素あての lostpointercapture（タッチでブラウザが
+   * 最初に子要素を捕まえ、タイルに移したとき）は無視する。タイルが DOM から外れたときは document あてに来る。
+   */
+  private onTileLostCapture(e: PointerEvent): void {
+    const drag = this.tileDrag;
+    if (!drag || (e.target !== drag.el && drag.el.isConnected)) return;
+    this.cancelTileDrag();
   }
 
   private cancelTileDrag(): void {
-    this.tileDrag?.avatar?.remove();
-    this.tileDrag = null;
+    this.endTileDrag()?.avatar?.remove();
     this.preview = null;
     this.requestDraw();
+  }
+
+  /** 引き出しを終える（window のリスナーを外す）。終えたドラッグを返す。 */
+  private endTileDrag(): TileDrag | null {
+    const drag = this.tileDrag;
+    this.tileDrag = null;
+    drag?.listening.abort();
+    return drag;
   }
 
   /** くぎは部品ではないので、canvas ではなく、指に付いてくる DOM の丸で見せる。大きさは canvas に描くくぎと同じ。 */

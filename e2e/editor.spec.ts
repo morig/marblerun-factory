@@ -141,6 +141,41 @@ test('[REQ-EDT-02][REQ-PRT-01] dragging a tile onto the course adds a part of th
   expect(added[0]).toMatchObject({ kind: 'shape', shape: 'rect', mobility: 'free' });
 });
 
+test('[REQ-EDT-02] tapping a tab while a tile is being dragged changes nothing, and the drag still places its part', async ({ page }) => {
+  await page.getByRole('tab', { name: 'うごく' }).click();
+  const from = await center(page.getByTestId('tile-rect'));
+  const to = await worldPoint(page, 80, 8);
+  // One finger drags the tile: touch PointerEvents dispatched in the page, so the mouse is free to be the second
+  // finger. A synthetic pointer cannot be captured, so its later events go to the tile, as a capture would send them.
+  const touch = (type: string, at: Point, target: 'child' | 'tile') =>
+    page.evaluate(
+      ([type, at, target]) => {
+        const tile = document.querySelector('[data-testid="tile-rect"]')!;
+        const el = target === 'child' ? tile.firstElementChild! : tile;
+        el.dispatchEvent(new PointerEvent(type, {
+          pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0,
+          clientX: at.x, clientY: at.y, bubbles: true, cancelable: true,
+        }));
+      },
+      [type, at, target] as const,
+    );
+  await touch('pointerdown', from, 'child');
+  await touch('pointermove', to, 'tile');
+
+  // A second finger taps another tab: the tray stays as it is, so the dragged tile stays in the document.
+  await page.getByRole('tab', { name: 'ちから' }).click();
+  await expect(page.getByRole('tab', { name: 'うごく' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tile-rect')).toBeVisible();
+
+  await touch('pointerup', to, 'tile');
+  const added = await shapes(page);
+  expect(added).toHaveLength(1);
+  expect(added[0]).toMatchObject({ shape: 'rect', mobility: 'free' });
+  // Tabs work again once the drag is over.
+  await page.getByRole('tab', { name: 'ちから' }).click();
+  await expect(page.getByTestId('tile-spring')).toBeVisible();
+});
+
 test('[REQ-EDT-03][REQ-PRT-11] tap selects, drag moves, corner resizes, rotate turns, trash deletes', async ({ page }) => {
   const id = await place(page, 'うごかない', 'rect', 80, 8);
   const selection = () => page.evaluate(() => (window.__mr as unknown as Mr).store.selection);

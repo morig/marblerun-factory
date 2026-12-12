@@ -42,7 +42,7 @@
 | REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts`, `tests/render/view.test.ts` | - |
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/app/listScreen.test.ts`, `tests/app/router.test.ts`, `tests/editor/store.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts`, `e2e/editor.spec.ts`, `e2e/list.spec.ts` | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | `e2e/editor.spec.ts` | - |
-| REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | `e2e/editor.spec.ts` | - |
+| REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | `tests/editor/controller.dom.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/editor/gestures.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | `tests/editor/store.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | `tests/editor/store.test.ts`, `e2e/editor.spec.ts` | - |

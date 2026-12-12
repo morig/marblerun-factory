@@ -118,8 +118,11 @@ function tile(item: TrayItem): HTMLButtonElement {
   return b;
 }
 
-/** 右の列のトレイ。上にタブ、その下に選んだタブのタイルを縦に並べる（ほかのタブのタイルは DOM に置かない）。 */
-function buildTray(tray: HTMLElement): void {
+/**
+ * 右の列のトレイ。上にタブ、その下に選んだタブのタイルを縦に並べる（ほかのタブのタイルは DOM に置かない）。
+ * locked() の間はタブを押しても切り替えない（引き出し中のタイルを DOM から外すと、その指を見失うため）。
+ */
+function buildTray(tray: HTMLElement, locked: () => boolean): void {
   const tabs = document.createElement('div');
   tabs.className = 'tray-tabs';
   tabs.setAttribute('role', 'tablist');
@@ -134,7 +137,9 @@ function buildTray(tray: HTMLElement): void {
     b.setAttribute('role', 'tab');
     b.dataset.tone = t.tone;
     b.textContent = t.label;
-    b.addEventListener('click', () => show(i));
+    b.addEventListener('click', () => {
+      if (!locked()) show(i);
+    });
     return b;
   });
 
@@ -228,7 +233,7 @@ export function createEditorScreen(ctx: AppContext, router: Router, courseId: st
 
       const tray = document.createElement('div');
       tray.className = 'editor-tray';
-      buildTray(tray);
+      buildTray(tray, () => controller?.draggingTile ?? false);
 
       el.append(left, stage, tray);
       root.append(el);
