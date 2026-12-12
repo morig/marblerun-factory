@@ -9,6 +9,7 @@ import {
   STUCK_SECONDS,
   STUCK_SPEED,
 } from '../config';
+import { courseBottom } from '../model/course';
 import type { Course, Pose, Vec2 } from '../model/types';
 import { buildWorld, type PhysicsWorld } from '../physics/world';
 import { mulberry32 } from './rng';
@@ -21,6 +22,9 @@ export interface MarbleView {
   x: number;
   y: number;
   angle: number;
+  /** 走行中は剛体の速度、ゴール・失格後は 0（カメラの先読みが使う）。 */
+  vx: number;
+  vy: number;
   status: MarbleStatus;
   rank: number | null;
 }
@@ -59,6 +63,9 @@ interface MarbleState {
   x: number;
   y: number;
   angle: number;
+  /** 直近のステップでの速度。走行中だけ剛体から読み、ゴール・失格後は 0。 */
+  vx: number;
+  vy: number;
   /** 直近のステップでの速さ。 */
   speed: number;
   /** 速さが STUCK_SPEED 未満のまま続いているステップ数。 */
@@ -67,7 +74,7 @@ interface MarbleState {
 
 /** レースシミュレーション（DES-07）。マーブル8個を1つの物理世界で走らせ、ゴール・失格・「おわり」を判定する。 */
 export class RaceSim {
-  /** マーブルの中心がこの y を超えたら落下で失格。 */
+  /** マーブルの中心がこの y を超えたら落下で失格。一番下の部品の下端の MARBLE_OUT_MARGIN 下（REQ-RAC-06）。 */
   private readonly outY: number;
   private readonly world: PhysicsWorld;
   private readonly states: MarbleState[];
@@ -76,14 +83,14 @@ export class RaceSim {
   private disposed = false;
 
   constructor(course: Course, opts: { rng?: () => number } = {}) {
-    this.outY = course.height + MARBLE_OUT_MARGIN;
+    this.outY = courseBottom(course) + MARBLE_OUT_MARGIN;
     this.world = buildWorld(course);
     const rng = opts.rng ?? mulberry32(Date.now());
     const start = course.parts.find((p) => p.kind === 'start');
     const origin: Pose = start ? { x: start.x, y: start.y, angle: 0 } : { ...START_POS, angle: 0 };
     this.states = spawnPositions(origin, rng).map((at, index) => {
       this.world.addMarble(index, at);
-      return { status: 'running', rank: null, x: at.x, y: at.y, angle: 0, speed: 0, stillSteps: 0 };
+      return { status: 'running', rank: null, x: at.x, y: at.y, angle: 0, vx: 0, vy: 0, speed: 0, stillSteps: 0 };
     });
   }
 
@@ -130,6 +137,8 @@ export class RaceSim {
       state.x = body.x;
       state.y = body.y;
       state.angle = body.angle;
+      state.vx = body.vx;
+      state.vy = body.vy;
       state.speed = Math.hypot(body.vx, body.vy);
     }
   }
@@ -143,7 +152,10 @@ export class RaceSim {
 
   /** マーブルを走行から外し、剛体を消す。 */
   private leave(index: number, status: 'finished' | 'out' | 'unranked'): void {
-    this.states[index].status = status;
+    const state = this.states[index];
+    state.status = status;
+    state.vx = 0;
+    state.vy = 0;
     this.world.removeMarble(index);
   }
 
@@ -154,6 +166,8 @@ export class RaceSim {
       x: s.x,
       y: s.y,
       angle: s.angle,
+      vx: s.vx,
+      vy: s.vy,
       status: s.status,
       rank: s.rank,
     }));

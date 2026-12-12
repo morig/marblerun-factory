@@ -31,14 +31,14 @@
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
-| REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 9 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
-| REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 9 | `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 8b, 9 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 8b, 9 | `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-PRT-11 | すべての部品は、移動、大きさ変更（縦と横を別々に）、回転ができる | DES-03, DES-04 | 2, 3, 15 | `tests/model/course.test.ts`, `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts` | - |
 | REQ-PRT-12 | 全部品の素材は同じ（摩擦、弾み具合は一律） | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
-| REQ-PRT-13 | くぎのない自由部品は重力で落ちる。一番下の部品より下まで落ちたら消える（改訂1: 広いコースでは「コースの下端」を一番下の部品の下端とする）。床の上で倒れたドミノはそのまま残る。倒れた部品が道を塞ぐ問題はコースの作り方で避ける（子どもの工夫に任せる。将来見直す可能性あり） | DES-03, DES-05 | 4 | `tests/physics/world.test.ts` | - |
+| REQ-PRT-13 | くぎのない自由部品は重力で落ちる。一番下の部品より下まで落ちたら消える（改訂1: 広いコースでは「コースの下端」を一番下の部品の下端とする）。床の上で倒れたドミノはそのまま残る。倒れた部品が道を塞ぐ問題はコースの作り方で避ける（子どもの工夫に任せる。将来見直す可能性あり） | DES-03, DES-05 | 4, 8b | `tests/model/course.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-14 | 重さのバランスは「マーブルが当たれば、自由部品のドミノが倒れる」ことを満たすこと | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-CRS-01 | 横向き。コースは横にも縦にも広い2Dの世界で、上下左右にスクロールして作る（改訂1） | DES-02, DES-11, DES-15 | 10, 15 | - | MC-14 |
-| REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 10, 15 | `tests/model/course.test.ts` | MC-14 |
+| REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts` | MC-14 |
 | REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | - | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
@@ -54,12 +54,12 @@
 | REQ-RAC-03 | 最初のマーブルがゴールしたら、ゴールの瞬間を約2秒見せてから、残りのマーブルへカメラを移す | DES-13 | 11 | - | - |
 | REQ-RAC-04 | 子どもは指でカメラを動かせる（ドラッグ、ピンチ）。数秒触らなければ自動カメラに戻る | DES-13 | 11, 16 | - | - |
 | REQ-RAC-05 | 画面表示: ゴールした順にマーブルの色を並べる。途中順位は出さない（曲がりくねったコースでは先頭の判定が不正確になるため） | DES-12, DES-14 | 16 | - | - |
-| REQ-RAC-06 | 失格: 一番下の部品より下に落ちた（改訂1）/ 10秒間動かない | DES-03, DES-07 | 6 | `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-RAC-06 | 失格: 一番下の部品より下に落ちた（改訂1）/ 10秒間動かない | DES-03, DES-07 | 6, 8b | `tests/model/course.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-07 | 「おわり」ボタン: いつでも押せる。未ゴールのマーブルは順位なし（力部品の間で延々と往復するマーブルへの対策） | DES-07, DES-14 | 6, 16 | `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-08 | 全員がゴールか失格になるか、「おわり」を押すと結果画面。結果画面から「もう一回」（同じコースで、新しい微小ランダムで再レース）か、編集に戻る | DES-12, DES-14 | 16 | - | - |
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | - | - |
 | REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-04 |
-| REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 10, 11, 16 | - | MC-13 |
+| REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
 | REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | - | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |

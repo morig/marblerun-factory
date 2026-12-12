@@ -1,41 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { MARBLE_COLORS, MARBLE_COUNT } from '../../src/config';
+import { MARBLE_COLORS, MARBLE_COUNT, START_POS } from '../../src/config';
 import {
   CourseParseError,
   clampSize,
+  courseBottom,
+  courseBounds,
   createCourse,
   createPart,
-  extendCourse,
   isFree,
   parseCourse,
 } from '../../src/model/course';
-import type { Course, Part } from '../../src/model/types';
-import { free } from '../helpers/courses';
+import type { Part } from '../../src/model/types';
+import { course, fixed, free } from '../helpers/courses';
 
 describe('course model', () => {
-  it('[REQ-CRS-02] a new course is 9u wide and 5 screens tall', () => {
+  it('[REQ-CRS-02][REQ-PRT-09][REQ-PRT-10] a new course is a 160×180 world with the start at the top centre and the goal two screens below', () => {
     const c = createCourse(1);
-    expect(c.width).toBe(9);
-    expect(c.height).toBe(90);
+    expect([c.width, c.height]).toEqual([160, 180]);
+    expect(c.parts.find(p => p.kind === 'start')).toMatchObject({ x: 80, y: 3 });
+    expect(c.parts.find(p => p.kind === 'goal')).toMatchObject({ x: 80, y: 21 });
+  });
+
+  it('[REQ-PRT-09][REQ-PRT-10] a new course has exactly one start and one goal and schema version 1', () => {
+    const c = createCourse(1);
+    expect(c.parts.filter((p) => p.kind === 'start')).toHaveLength(1);
+    expect(c.parts.filter((p) => p.kind === 'goal')).toHaveLength(1);
     expect(c.schemaVersion).toBe(1);
   });
 
-  it('[REQ-PRT-09][REQ-PRT-10] a new course has one start near the top and one goal near the bottom', () => {
-    const c = createCourse(1);
-    const starts = c.parts.filter((p) => p.kind === 'start');
-    const goals = c.parts.filter((p) => p.kind === 'goal');
-    expect(starts).toHaveLength(1);
-    expect(starts[0]).toMatchObject({ x: 4.5, y: 2 });
-    expect(goals).toHaveLength(1);
-    expect(goals[0]).toMatchObject({ x: 4.5, y: 88 });
+  it('[REQ-RAC-06][REQ-PRT-13] courseBottom is the lowest edge of any part', () => {
+    const c = course([fixed('rect', 4.5, 10, 2, 0.2), fixed('rect', 2, 20, 1, 1, Math.PI / 4)], { goal: { x: 4.5, y: 12 } });
+    expect(courseBottom(c)).toBeCloseTo(20 + Math.SQRT1_2, 6);
   });
 
-  it('[REQ-CRS-02] extendCourse adds one screen until 20 screens', () => {
-    let c: Course | null = createCourse(1);
-    expect(extendCourse(c)!.height).toBe(108);
-    for (let i = 5; i < 20; i++) c = extendCourse(c!);
-    expect(c!.height).toBe(360);
-    expect(extendCourse(c!)).toBeNull();
+  it('[REQ-CRS-02] courseBounds is the union of every part box, markers included', () => {
+    const c = course([fixed('rect', 10, 20, 2, 1, 0, 'a'), fixed('rect', -3, 5, 4, 2, 0, 'b')], { start: { x: 4.5, y: 2 }, goal: { x: 7, y: 12 }, goalSize: { w: 2, h: 1 } });
+    // a: x 9..11, y 19.5..20.5   b: x -5..-1, y 4..6   start (4.8 x 0.8): y 1.6..2.4   goal: x 6..8, y 11.5..12.5
+    const b = courseBounds(c);
+    expect([b.minX, b.maxX, b.maxY]).toEqual([-5, 11, 20.5]);
+    expect(b.minY).toBeCloseTo(1.6, 9);
+    const fresh = courseBounds(createCourse(1)); // start (4.8 x 0.8) at (80, 3), goal (3 x 0.6) at (80, 21)
+    expect(fresh.minY).toBeCloseTo(2.6, 9); expect(fresh.maxY).toBeCloseTo(21.3, 9);
+    expect(fresh.minX).toBeCloseTo(77.6, 9); expect(fresh.maxX).toBeCloseTo(82.4, 9);
+  });
+
+  it('[REQ-CRS-02][REQ-RAC-06] a course with no parts has a zero-size box at the start position, so its bottom is the start y', () => {
+    const c = course([], { start: null, goal: null });
+    expect(courseBounds(c)).toEqual({ minX: START_POS.x, minY: START_POS.y, maxX: START_POS.x, maxY: START_POS.y });
+    expect(courseBottom(c)).toBe(START_POS.y);
   });
 
   it('[REQ-PRT-11] sizes are clamped to 0.2..9', () => {

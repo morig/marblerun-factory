@@ -11,6 +11,7 @@ import {
   WALL_THICKNESS,
   WALL_TOP,
 } from '../config';
+import { courseBottom } from '../model/course';
 import { localToWorld } from '../model/geometry';
 import type { Course, ForceKind, ForcePart, Part, Pose, Vec2 } from '../model/types';
 import { colliderDescOf } from './colliderDesc';
@@ -100,7 +101,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
   private readonly parts = new Map<string, PartBody>();
   private readonly marbles = new Map<number, MarbleEntry>();
   private readonly forces: ForceSystem;
-  /** 自由部品の中心がこの y を超えたら消す。 */
+  /** 自由部品の中心がこの y を超えたら消す。一番下の部品の下端の PART_OUT_MARGIN 下（REQ-PRT-13）。 */
   private readonly partFloorY: number;
 
   constructor(course: Course) {
@@ -109,7 +110,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
     this.world.timestep = FIXED_DT;
     this.queue = new R.EventQueue(true);
     this.forces = new ForceSystem(this.world);
-    this.partFloorY = course.height + PART_OUT_MARGIN;
+    this.partFloorY = courseBottom(course) + PART_OUT_MARGIN;
     this.addWalls(course);
     for (const part of course.parts) this.addPart(part);
   }

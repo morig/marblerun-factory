@@ -3,9 +3,9 @@
 
 /**
  * @typedef {{ id: string, title: string, reqs: string[], modules: string[] }} DesignItem
- * @typedef {{ n: number, title: string, traces: string[] }} TaskItem
+ * @typedef {{ n: string, title: string, traces: string[] }} TaskItem
  * @typedef {{ id: string, reqs: string[], done: boolean }} ManualCheck
- * @typedef {{ id: string, text: string, des: string[], tasks: number[], tests: string[], manual: string[] }} MatrixRow
+ * @typedef {{ id: string, text: string, des: string[], tasks: string[], tests: string[], manual: string[] }} MatrixRow
  * @typedef {{ id: string, missing: 'design' | 'task' | 'verification' }
  *   | { id: string, missing: 'module', path: string }} Gap
  * @typedef {{ rows: MatrixRow[], gaps: Gap[] }} Matrix
@@ -150,18 +150,20 @@ export function extractDesign(text) {
 
 /**
  * Plan tasks: each `### Task N: title` heading with the ids on its `**Traces:**` line.
+ * N is alphanumeric with at least one digit (`3`, `8b`, `2.1`) and is kept as written.
+ * Tasks keep the order in which they appear in the plan.
  * @param {string} text
  * @returns {TaskItem[]}
  */
 export function extractTasks(text) {
-  return sections(text, /^###\s+Task\s+(\d+)\s*[:：]\s*(.*?)\s*$/).map(({ match, lines }) => {
+  return sections(text, /^###\s+Task\s+((?=[0-9A-Za-z.]*\d)[0-9A-Za-z.]+)\s*[:：]\s*(.*?)\s*$/).map(({ match, lines }) => {
     /** @type {string[]} */
     const traces = [];
     for (const line of lines) {
       const m = /^\s*\*\*Traces:\*\*\s*(.*)$/.exec(line);
       if (m) traces.push(...idsIn(m[1]));
     }
-    return { n: Number(match[1]), title: match[2], traces: unique(traces) };
+    return { n: match[1], title: match[2], traces: unique(traces) };
   });
 }
 
@@ -271,7 +273,7 @@ export function renderMarkdown({ rows, gaps }) {
     '| --- | --- | --- | --- | --- | --- |',
     ...rows.map(
       (r) =>
-        `| ${r.id} | ${escape(r.text)} | ${cell(r.des)} | ${cell(r.tasks.map(String))} | ${cell(r.tests.map((t) => `\`${t}\``))} | ${cell(r.manual)} |`,
+        `| ${r.id} | ${escape(r.text)} | ${cell(r.des)} | ${cell(r.tasks)} | ${cell(r.tests.map((t) => `\`${t}\``))} | ${cell(r.manual)} |`,
     ),
     '',
     '## 抜け',

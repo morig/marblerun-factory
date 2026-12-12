@@ -16,7 +16,14 @@ describe('trace-lib', () => {
   });
   it('reads the Traces line of each task', () => {
     expect(extractTasks('### Task 4: 物理ワールド\n\n**Traces:** DES-05, REQ-PHY-03, AG-03\n'))
-      .toEqual([{ n: 4, title: '物理ワールド', traces: ['DES-05', 'REQ-PHY-03', 'AG-03'] }]);
+      .toEqual([{ n: '4', title: '物理ワールド', traces: ['DES-05', 'REQ-PHY-03', 'AG-03'] }]);
+  });
+  it('accepts task ids with letters such as 8b', () => {
+    expect(extractTasks('### Task 8b: x\n\n**Traces:** DES-02, REQ-CRS-02\n').map(t => [t.n, t.traces])).toEqual([['8b', ['DES-02', 'REQ-CRS-02']]]);
+  });
+  it('keeps tasks in plan order and takes ids like 2.1, but not headings without a digit', () => {
+    const plan = '### Task 8: a\n**Traces:** DES-08\n\n### Task 8b: b\n**Traces:** DES-09\n\n### Task 9: c\n**Traces:** DES-10\n\n### Task 2.1: d\n\n### Task x: e\n';
+    expect(extractTasks(plan).map(t => t.n)).toEqual(['8', '8b', '9', '2.1']);
   });
   it('maps ids found in test files to the files', () => {
     const m = extractTestRefs([
@@ -34,7 +41,7 @@ describe('trace-lib', () => {
     const m = buildMatrix({
       requirements: new Map([['REQ-PHY-01', 'a'], ['REQ-PHY-02', 'b']]),
       design: [{ id: 'DES-05', title: 't', reqs: ['REQ-PHY-01', 'REQ-PHY-02'], modules: ['src/x.ts'] }],
-      tasks: [{ n: 4, title: 't', traces: ['DES-05', 'REQ-PHY-01'] }],
+      tasks: [{ n: '4', title: 't', traces: ['DES-05', 'REQ-PHY-01'] }],
       testRefs: new Map([['REQ-PHY-01', ['tests/x.test.ts']]]),
       manualChecks: [],
       fileExists: () => false,
@@ -44,7 +51,7 @@ describe('trace-lib', () => {
       { id: 'REQ-PHY-02', missing: 'verification' },
       { id: 'DES-05', missing: 'module', path: 'src/x.ts' },
     ]);
-    expect(m.rows[0]).toEqual({ id: 'REQ-PHY-01', text: 'a', des: ['DES-05'], tasks: [4], tests: ['tests/x.test.ts'], manual: [] });
+    expect(m.rows[0]).toEqual({ id: 'REQ-PHY-01', text: 'a', des: ['DES-05'], tasks: ['4'], tests: ['tests/x.test.ts'], manual: [] });
     expect(renderMarkdown(m)).toContain('| REQ-PHY-01 |');
   });
 });

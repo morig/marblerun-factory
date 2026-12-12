@@ -1,14 +1,13 @@
 import {
-  COURSE_WIDTH,
   DEFAULT_SIZES,
-  GOAL_INSET,
-  INITIAL_SCREENS,
-  MAX_SCREENS,
+  GOAL_DROP,
   PART_MAX_SIZE,
   PART_MIN_SIZE,
-  SCREEN_HEIGHT,
   START_POS,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
 } from '../config';
+import { partAabb, type Aabb } from './geometry';
 import type {
   Course,
   ForceKind,
@@ -21,16 +20,15 @@ import type {
   Vec2,
 } from './types';
 
-/** コースを新規作成する。スタートとゴールが入った高さ 5 画面分のコース。 */
+/** コースを新規作成する。広さは固定（WORLD_WIDTH × WORLD_HEIGHT）で、上部中央のスタートと、その画面2枚分下のゴールが入る。 */
 export function createCourse(seq: number, opts: { id?: string; now?: number } = {}): Course {
   const now = opts.now ?? Date.now();
-  const height = INITIAL_SCREENS * SCREEN_HEIGHT;
   const start: MarkerPart = { id: crypto.randomUUID(), kind: 'start', ...START_POS, angle: 0, ...DEFAULT_SIZES.start };
   const goal: MarkerPart = {
     id: crypto.randomUUID(),
     kind: 'goal',
     x: START_POS.x,
-    y: height - GOAL_INSET,
+    y: START_POS.y + GOAL_DROP,
     angle: 0,
     ...DEFAULT_SIZES.goal,
   };
@@ -38,8 +36,8 @@ export function createCourse(seq: number, opts: { id?: string; now?: number } = 
     schemaVersion: 1,
     id: opts.id ?? crypto.randomUUID(),
     seq,
-    width: COURSE_WIDTH,
-    height,
+    width: WORLD_WIDTH,
+    height: WORLD_HEIGHT,
     parts: [start, goal],
     createdAt: now,
     updatedAt: now,
@@ -62,10 +60,20 @@ export function createPart(template: PartTemplate, at: Vec2, id: string = crypto
   return { ...pose, kind: template.kind, ...DEFAULT_SIZES[template.kind] };
 }
 
-/** 画面1枚分のばす。上限なら null。 */
-export function extendCourse(course: Course, now?: number): Course | null {
-  if (course.height >= MAX_SCREENS * SCREEN_HEIGHT) return null;
-  return { ...course, height: course.height + SCREEN_HEIGHT, updatedAt: now ?? Date.now() };
+/** 全部品（スタート・ゴールを含む）の外接する箱。部品が1つもなければ、スタート位置にある大きさ 0 の箱。 */
+export function courseBounds(course: Course): Aabb {
+  if (course.parts.length === 0) return { minX: START_POS.x, minY: START_POS.y, maxX: START_POS.x, maxY: START_POS.y };
+  return course.parts.map(partAabb).reduce((u, b) => ({
+    minX: Math.min(u.minX, b.minX),
+    minY: Math.min(u.minY, b.minY),
+    maxX: Math.max(u.maxX, b.maxX),
+    maxY: Math.max(u.maxY, b.maxY),
+  }));
+}
+
+/** 一番下の部品の下端。落ちた物を失格・削除にする基準（REQ-RAC-06, REQ-PRT-13）。 */
+export function courseBottom(course: Course): number {
+  return courseBounds(course).maxY;
 }
 
 export function clampSize(v: number): number {

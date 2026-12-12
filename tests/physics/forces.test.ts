@@ -95,7 +95,8 @@ describe('springs', () => {
   });
   it('[REQ-RAC-10] spring and fan sensors never produce hits', () => {
     const w = buildWorld(course([force('spring', 4.5, 10, 0, 's'), force('fan', 1, 5, 0, 'f')]));
-    w.addMarble(0, { x: 4.5, y: 8.5 }); w.addMarble(1, { x: 3, y: 4 });
+    // 落とす高さは 8.5 から 8.9 に。重力が 25 から 40 になったので、同じ速さでばねに着くよう落差を 25/40 倍にした。
+    w.addMarble(0, { x: 4.5, y: 8.9 }); w.addMarble(1, { x: 3, y: 4 });
     const ev = run(w, 50);
     expect(ev.launches.some(l => l.kind === 'spring')).toBe(true); expect(w.marble(1)!.vx).toBeGreaterThan(1);
     expect(ev.hits).toEqual([]);

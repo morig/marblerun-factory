@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FRICTION, RESTITUTION } from '../../src/config';
+import { FIXED_DT, FRICTION, RESTITUTION } from '../../src/config';
 import { localToWorld } from '../../src/model/geometry';
 import { initPhysics } from '../../src/physics/rapier';
 import { buildWorld } from '../../src/physics/world';
@@ -42,6 +42,10 @@ describe('buildWorld', () => {
   it('[REQ-PRT-13] a free part that falls below the bottom is removed', () => {
     const w = buildWorld(course([free('rect', 4.5, 16, 1, 0.2, 0, [], 'm')], { height: 18 })); run(w, 120);
     expect(w.partPoses().has('m')).toBe(false); expect(w.bodyType('m')).toBeNull();
+  });
+  it('[REQ-PRT-13] a free part is removed 5u below the lowest part even in a tall world', () => {
+    const w = buildWorld(course([fixed('rect', 4.5, 10, 2, 0.2), free('rect', 7, 5, 1, 0.2, 0, [], 'm')], { height: 180, goal: { x: 4.5, y: 12 } }));
+    run(w, Math.round(1.2 / FIXED_DT)); expect(w.partPoses().has('m')).toBe(false);
   });
   it('[REQ-PRT-13] a toppled domino stays on the floor', () => {
     const w = buildWorld(course([floor(10), domino(4.5, 10, 0.4, 'd')])); run(w, 240);
@@ -120,8 +124,9 @@ describe('buildWorld details', () => {
     for (const id of ['t', 'e']) { const p = w.partPoses().get(id)!; expect(p.y).toBeGreaterThan(8.5); expect(p.y).toBeLessThan(10); }
   });
   it('[REQ-PRT-13] a removed part is gone from every query and the world keeps running', () => {
-    // 長さ4のくぎで吊られた板が、くぎのまわりを振れて下の端を越えて消える（アンカーも一緒に消える）。
-    const w = buildWorld(course([free('rect', 6, 8, 1, 0.2, 0, [{ x: -4, y: 0 }], 'm'), floor(1)], { height: 6 }));
+    // 長さ6のくぎで吊られた板が、くぎのまわりを振れて、一番下の部品の 5u 下を越えて消える（アンカーも一緒に消える）。
+    // 一番下の部品は板の最初の位置（下端 8.1）なので、振れ幅が 5.1 より大きい 6 にした。幅 9 の世界には収まらないので幅 30 にする。
+    const w = buildWorld(course([free('rect', 10, 8, 1, 0.2, 0, [{ x: -6, y: 0 }], 'm'), floor(1)], { width: 30, height: 6 }));
     w.addMarble(0, { x: 4.5, y: 0 });
     run(w, 240);
     expect(w.pose('m')).toBeNull(); expect(w.bodyType('m')).toBeNull(); expect(w.material('m')).toBeNull();

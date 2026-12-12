@@ -5,11 +5,11 @@ describe('trace-lib edge cases', () => {
   it('ignores fenced code blocks', () => {
     const fence = '```';
     const plan = `### Task 1: a\n\n**Traces:** DES-01\n\n${fence}md\n### Task 9: fake\n**Traces:** DES-09\n${fence}\n\n**Traces:** REQ-TEC-01\n`;
-    expect(extractTasks(plan)).toEqual([{ n: 1, title: 'a', traces: ['DES-01', 'REQ-TEC-01'] }]);
+    expect(extractTasks(plan)).toEqual([{ n: '1', title: 'a', traces: ['DES-01', 'REQ-TEC-01'] }]);
     expect(extractRequirements(`${fence}\n- **[REQ-GEN-01]** fake\n${fence}\n- **[REQ-GEN-01]** real`).get('REQ-GEN-01')).toBe('real');
   });
   it('accepts CRLF line endings', () => {
-    expect(extractTasks('### Task 2: b\r\n\r\n**Traces:** DES-02, AG-01\r\n')).toEqual([{ n: 2, title: 'b', traces: ['DES-02', 'AG-01'] }]);
+    expect(extractTasks('### Task 2: b\r\n\r\n**Traces:** DES-02, AG-01\r\n')).toEqual([{ n: '2', title: 'b', traces: ['DES-02', 'AG-01'] }]);
     expect(extractManualChecks('- [x] [MC-01] (REQ-ENV-04)\r\n')).toEqual([{ id: 'MC-01', reqs: ['REQ-ENV-04'], done: true }]);
   });
   it('ignores ids inside full-width parentheses and stops a section at a rule', () => {
@@ -24,7 +24,7 @@ describe('trace-lib edge cases', () => {
     const m = buildMatrix({
       requirements: new Map([['AG-01', 'a | b']]),
       design: [{ id: 'DES-04', title: 't', reqs: ['AG-01'], modules: ['src/y.ts'] }],
-      tasks: [{ n: 3, title: 't', traces: ['AG-01'] }],
+      tasks: [{ n: '3', title: 't', traces: ['AG-01'] }],
       testRefs: new Map(),
       manualChecks: [{ id: 'MC-03', reqs: ['AG-01'], done: false }],
       fileExists: () => true,

@@ -52,6 +52,11 @@ describe('RaceSim', () => {
     const s = new RaceSim(course([], { height: 18, goal: { x: 8.5, y: 16 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(4) }); steps(s, 240);
     expect(s.marbles().every(m => m.status === 'out')).toBe(true); expect(s.isOver()).toBe(true);
   });
+  it('[REQ-RAC-06] a marble is out once it falls 2u below the lowest part, not the bottom of the world', () => {
+    const s = new RaceSim(course([], { height: 180, goal: { x: 8.5, y: 6 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(8) });
+    steps(s, Math.round(0.8 / FIXED_DT)); // 一番下はゴールの下端 6.3 → 8.3 より下で失格。y=2 から落ちて 0.6 秒弱
+    expect(s.marbles().every(m => m.status === 'out')).toBe(true);
+  });
   it('[REQ-RAC-06] a marble that stays still for 10 s is out (stuck)', () => {
     const s = new RaceSim(stuckCourse, { rng: mulberry32(5) });
     steps(s, Math.round(9.5 / FIXED_DT)); expect(s.marbles().every(m => m.status === 'running')).toBe(true);
@@ -75,13 +80,26 @@ describe('RaceSim', () => {
       expect(Math.abs(m.x - (START_POS.x + (i - 3.5) * 0.6))).toBeLessThanOrEqual(0.01); expect(Math.abs(m.y - START_POS.y)).toBeLessThanOrEqual(0.01);
     });
   });
+  it('[REQ-RAC-11] running marbles report their velocity', () => {
+    const s = new RaceSim(course([], { goal: null }), { rng: mulberry32(9) }); steps(s, 30);
+    expect(s.marbles().every(m => m.vy > 0)).toBe(true);
+  });
+  it('[REQ-RAC-11] finished and out marbles report zero velocity', () => {
+    // 幅 0.6 のゴールは x=2.4 のマーブル 0 だけに触れる。ほかの 7 個は落ちて失格する。
+    const s = new RaceSim(course([], { height: 18, goal: { x: 2.4, y: 6 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(9) });
+    steps(s, 30); expect(s.marbles().every(m => m.status === 'running' && m.vy > 0)).toBe(true);
+    steps(s, 240);
+    const views = s.marbles(); expect(views[0]!.status).toBe('finished'); expect(views.slice(1).every(m => m.status === 'out')).toBe(true);
+    expect(views.every(m => m.vx === 0 && m.vy === 0)).toBe(true);
+  });
   it('[REQ-RAC-01] works without an injected rng', () => {
     const s = new RaceSim(createCourse(1)); expect(s.marbles()).toHaveLength(MARBLE_COUNT);
     expect(s.marbles().every((m) => m.status === 'running' && m.rank === null)).toBe(true);
   });
   it('[REQ-PRT-10] a finished marble keeps its last position and the others keep racing', () => {
-    // 幅 0.6 のゴールは x=2.4 のマーブル 0 だけに触れる。
-    const s = new RaceSim(course([], { height: 18, goal: { x: 2.4, y: 6 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(9) });
+    // 幅 0.6 のゴールは x=2.4 のマーブル 0 だけに触れる。ほかのマーブルは、一番下の部品（下端 24 → 失格は 26 より下）まで落ち続ける。
+    const low = fixed('rect', 8.5, 23.9, 0.4, 0.2);
+    const s = new RaceSim(course([low], { height: 30, goal: { x: 2.4, y: 6 }, goalSize: { w: 0.6, h: 0.6 } }), { rng: mulberry32(9) });
     const ev = steps(s, 120);
     expect(ev.filter((e) => e.type === 'finish')).toEqual([{ type: 'finish', marble: 0, rank: 1 }]);
     const frozen = s.marbles()[0]!; expect(frozen.status).toBe('finished'); expect(frozen.rank).toBe(1);

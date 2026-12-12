@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FIXED_DT, MARBLE_OUT_MARGIN, STUCK_SECONDS, STUCK_SPEED } from '../../src/config';
 import type { MarbleBodyState, PhysicsWorld, StepEvents } from '../../src/physics/world';
 import type { Pose, Vec2 } from '../../src/model/types';
+import { courseBottom } from '../../src/model/course';
 import { RaceSim, type RaceEvent } from '../../src/sim/raceSim';
 import { mulberry32 } from '../../src/sim/rng';
 import { course } from '../helpers/courses';
@@ -12,6 +13,8 @@ vi.mock('../../src/physics/world', () => ({ buildWorld: () => hoisted.world }));
 
 const STUCK_STEPS = Math.round(STUCK_SECONDS / FIXED_DT);
 const HEIGHT = 36;
+/** 落下で失格になる境目: 一番下の部品（ここではゴール）の下端 + MARBLE_OUT_MARGIN。 */
+const FALL_LIMIT = courseBottom(course([], { height: HEIGHT })) + MARBLE_OUT_MARGIN;
 
 /** 台本どおりに答える偽の世界。stepNo は 1 から数える。 */
 class FakeWorld implements PhysicsWorld {
@@ -88,8 +91,8 @@ describe('RaceSim stuck rule', () => {
 });
 
 describe('RaceSim fall rule', () => {
-  it('[REQ-RAC-06] out(fell) only when the centre is strictly below height + MARBLE_OUT_MARGIN', () => {
-    const limit = HEIGHT + MARBLE_OUT_MARGIN;
+  it('[REQ-RAC-06] out(fell) only when the centre is strictly below the lowest part + MARBLE_OUT_MARGIN', () => {
+    const limit = FALL_LIMIT;
     const { sim } = setup((w) => { w.body = (n, i) => (i === 0 ? { y: n === 1 ? limit : limit + 0.001 } : {}); });
     expect(sim.step()).toEqual([]); expect(sim.marbles()[0]!.status).toBe('running');
     expect(sim.step()).toEqual([{ type: 'out', marble: 0, reason: 'fell' }]);
@@ -106,7 +109,7 @@ describe('RaceSim goal rule', () => {
   });
   it('[REQ-PRT-10] ranks are never reused, and a finished or out marble ignores later events', () => {
     const { sim } = setup((w) => {
-      w.body = (_n, i) => (i === 3 ? { y: HEIGHT + MARBLE_OUT_MARGIN + 1 } : {});
+      w.body = (_n, i) => (i === 3 ? { y: FALL_LIMIT + 1 } : {});
       w.events = (n) => (n === 1 ? { goalEnters: [4] } : n === 2 ? { goalEnters: [4, 3, 0] } : {});
     });
     expect(sim.step()).toEqual([{ type: 'finish', marble: 4, rank: 1 }, { type: 'out', marble: 3, reason: 'fell' }]);
@@ -168,7 +171,7 @@ describe('RaceSim lifecycle', () => {
     expect(sim.end()).toEqual(r); expect(world.removed).toHaveLength(8);
   });
   it('[REQ-RAC-06][REQ-RAC-07] result() orders out marbles by index after unranked ones', () => {
-    const lost = HEIGHT + MARBLE_OUT_MARGIN + 1;
+    const lost = FALL_LIMIT + 1;
     const { sim } = setup((w) => {
       w.body = (_n, i) => (i === 6 || i === 2 ? { y: lost } : {});
       w.events = (n) => (n === 2 ? { goalEnters: [5, 0] } : {});
