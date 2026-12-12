@@ -81,6 +81,16 @@ export const HIT_SOUND_MS = 40;
 export const HIT_MIN_INTERVAL_MS = 80;
 export const HIT_MAX_PER_SECOND = 12;
 /**
+ * 音がたまって割れるのを防ぐ（DES-16）。出力は 音ごとのゲイン → マスターゲイン（SOUND_MASTER_GAIN）→ コンプレッサ → 出力。
+ * コツン音は、開始時刻が HIT_BURST_WINDOW_MS 以内の音を HIT_BURST_MAX 個までにし、各音の開始を 0〜HIT_JITTER_MS ずらして同じ位相で重ならないようにする。
+ * チャイムは、ファンファーレが鳴っている間と、前のチャイムから CHIME_MIN_GAP_MS 以内は鳴らさない。
+ */
+export const SOUND_MASTER_GAIN = 0.5;
+export const HIT_BURST_MAX = 3;
+export const HIT_BURST_WINDOW_MS = 15;
+export const HIT_JITTER_MS = 8;
+export const CHIME_MIN_GAP_MS = 120;
+/**
  * 合成する音の形（src/audio/sound.ts）。hz は周波数、s は秒。attackS は立ち上がり、silence は指数で減衰させる先の音量（0 にはできない）。
  * fanfare は 1 位のゴールでド・ミ・ソ・ド（C5 E5 G5 C6）を stepS ごとに鳴らし、最後の音だけ長く伸ばす。chime は 2 位以降の短い 2 音。
  */

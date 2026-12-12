@@ -1,4 +1,8 @@
 import {
+  CHIME_MIN_GAP_MS,
+  HIT_BURST_MAX,
+  HIT_BURST_WINDOW_MS,
+  HIT_JITTER_MS,
   HIT_MAX_PER_SECOND,
   HIT_MIN_INTERVAL_MS,
   HIT_SOUND_MS,
@@ -6,6 +10,7 @@ import {
   HIT_VOLUME_MIN,
   HIT_VOLUME_PER_SPEED,
   SOUND,
+  SOUND_MASTER_GAIN,
 } from '../config';
 
 /** RateLimiter の「全体」の窓（ms）。毎秒の上限はこの幅で数える。 */
@@ -42,6 +47,9 @@ export class RateLimiter {
   }
 }
 
+/** 0 以上 1 未満の乱数。コツン音の開始のずらしに使う。テストでは決まった値を返すものに差し替える。 */
+export type RandomSource = () => number;
+
 /** SoundPlayer が AudioContext を作る関数。作れない環境では null。 */
 export type AudioContextFactory = () => AudioContext | null;
 
@@ -69,20 +77,34 @@ interface Tone {
  * 音（DES-16, REQ-RAC-10）。Web Audio で合成する（音声ファイルなし）。
  * iOS は指でタップしたあとでないと鳴らないので、unlock() を「はしらせる」「もういっかい」のタップの中で呼ぶ。
  * AudioContext がない環境、unlock() 前、running でない間は、どのメソッドも何もしない（あとから鳴らし直さない）。投げない。
+ *
+ * 音がたまって割れないように、出力は 音ごとのゲイン → マスターゲイン → コンプレッサ → 出力 の 1 本にし、
+ * コツン音は同時に鳴る数を絞って開始を少しずらし、チャイムはファンファーレの間や続けざまには鳴らさない。
  */
 export class SoundPlayer {
   private readonly makeContext: AudioContextFactory;
+  private readonly random: RandomSource;
   private readonly limiter = new RateLimiter(HIT_MIN_INTERVAL_MS, HIT_MAX_PER_SECOND);
   private context: AudioContext | null = null;
+  /** 全部の音の出口（マスターゲイン）。作れていなければ音は出さない。 */
+  private master: GainNode | null = null;
+  /** 鳴らすことにしたコツン音の開始時刻（AudioContext の秒）。同時に鳴る数を数える。 */
+  private hitStarts: number[] = [];
+  /** ファンファーレが鳴り終わる AudioContext の時刻（s）。まだ鳴らしていなければ -Infinity。 */
+  private fanfareEnd = -Infinity;
+  /** 最後に鳴らしたチャイムの AudioContext の時刻（s）。 */
+  private lastChimeAt = -Infinity;
 
-  constructor(makeContext: AudioContextFactory = defaultFactory) {
+  constructor(makeContext: AudioContextFactory = defaultFactory, random: RandomSource = Math.random) {
     this.makeContext = makeContext;
+    this.random = random;
   }
 
-  /** ユーザーのタップの中で呼ぶ。AudioContext を初回に作り、止まっていれば動かす。 */
+  /** ユーザーのタップの中で呼ぶ。AudioContext と出力の経路を初回に作り、止まっていれば動かす。 */
   unlock(): void {
     try {
       this.context ??= this.makeContext();
+      if (this.context !== null) this.master ??= this.buildOutput(this.context);
       // 断られても（自動再生の制限など）画面には何も出さない。次のタップでまた試す
       this.context?.resume().catch(() => undefined);
     } catch {
@@ -90,33 +112,64 @@ export class SoundPlayer {
     }
   }
 
-  /** マーブルが部品に当たった音。速いほど大きい。 */
+  /** マスターゲイン → コンプレッサ → 出力。音はすべてマスターゲインにつなぐ（出力へ直接はつながない）。 */
+  private buildOutput(ctx: AudioContext): GainNode {
+    const master = ctx.createGain();
+    master.gain.value = SOUND_MASTER_GAIN;
+    const compressor = ctx.createDynamicsCompressor();
+    master.connect(compressor);
+    compressor.connect(ctx.destination);
+    return master;
+  }
+
+  /**
+   * マーブルが部品に当たった音。速いほど大きい。開始は今から 0〜HIT_JITTER_MS だけずらす。
+   * 開始が HIT_BURST_WINDOW_MS 以内の音は HIT_BURST_MAX 個まで。断った音は、間隔の制限にも数えない。
+   */
   hit(marble: number, speed: number): void {
     const ctx = this.running();
-    if (ctx === null || !this.limiter.allow(marble, performance.now())) return;
+    if (ctx === null) return;
+    const at = ctx.currentTime + (this.random() * HIT_JITTER_MS) / 1000;
+    if (this.isBurst(ctx.currentTime, at) || !this.limiter.allow(marble, performance.now())) return;
+    this.hitStarts.push(at);
     this.play(ctx, {
       wave: SOUND.hit.wave,
       hz: SOUND.hit.hz,
       endHz: SOUND.hit.endHz,
-      at: ctx.currentTime,
+      at,
       length: HIT_SOUND_MS / 1000,
       volume: hitVolume(speed),
     });
   }
 
-  /** 2 位以降のゴールの、短い 2 音。 */
+  /** 開始 at の音を足すと、HIT_BURST_WINDOW_MS 以内に HIT_BURST_MAX + 1 個が入ってしまうか。now より前に始まった古い音は忘れる。 */
+  private isBurst(now: number, at: number): boolean {
+    const windowS = HIT_BURST_WINDOW_MS / 1000;
+    this.hitStarts = this.hitStarts.filter((start) => start >= now - windowS);
+    const starts = [...this.hitStarts, at].sort((a, b) => a - b);
+    for (let i = 0; i + HIT_BURST_MAX < starts.length; i++) {
+      if (starts[i + HIT_BURST_MAX] - starts[i] <= windowS) return true;
+    }
+    return false;
+  }
+
+  /** 2 位以降のゴールの、短い 2 音。ファンファーレの間と、前のチャイムから CHIME_MIN_GAP_MS 以内は鳴らさない。 */
   chime(): void {
     const ctx = this.running();
     if (ctx === null) return;
+    const now = ctx.currentTime;
+    if (now < this.fanfareEnd || now - this.lastChimeAt < CHIME_MIN_GAP_MS / 1000) return;
+    this.lastChimeAt = now;
     const { wave, hz, stepS, noteS, volume } = SOUND.chime;
-    hz.forEach((note, i) => this.play(ctx, { wave, hz: note, at: ctx.currentTime + i * stepS, length: noteS, volume }));
+    hz.forEach((note, i) => this.play(ctx, { wave, hz: note, at: now + i * stepS, length: noteS, volume }));
   }
 
-  /** 最初のゴールのファンファーレ: ド・ミ・ソ・ド（最後の音を長く）。 */
+  /** 最初のゴールのファンファーレ: ド・ミ・ソ・ド（最後の音を長く）。鳴り終わるまで、チャイムは鳴らさない。 */
   fanfare(): void {
     const ctx = this.running();
     if (ctx === null) return;
     const { wave, hz, stepS, noteS, lastNoteS, volume } = SOUND.fanfare;
+    this.fanfareEnd = ctx.currentTime + (hz.length - 1) * stepS + lastNoteS;
     hz.forEach((note, i) =>
       this.play(ctx, {
         wave,
@@ -128,13 +181,15 @@ export class SoundPlayer {
     );
   }
 
-  /** 鳴らせる状態（作ってあって running）の AudioContext。そうでなければ null。 */
+  /** 鳴らせる状態（出力の経路まで作ってあって running）の AudioContext。そうでなければ null。 */
   private running(): AudioContext | null {
-    return this.context !== null && this.context.state === 'running' ? this.context : null;
+    return this.context !== null && this.master !== null && this.context.state === 'running' ? this.context : null;
   }
 
   /** 発振器 1 つ: 速く立ち上がり、指数で消える。鳴らせなくても呼び出し側には投げない。 */
   private play(ctx: AudioContext, tone: Tone): void {
+    const master = this.master;
+    if (master === null) return;
     try {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -145,7 +200,7 @@ export class SoundPlayer {
       gain.gain.setValueAtTime(0, tone.at);
       gain.gain.linearRampToValueAtTime(tone.volume, tone.at + SOUND.attackS);
       gain.gain.exponentialRampToValueAtTime(SOUND.silence, end);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(master);
       osc.start(tone.at);
       osc.stop(end + SOUND.stopPadS);
     } catch {

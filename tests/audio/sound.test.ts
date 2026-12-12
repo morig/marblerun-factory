@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HIT_SOUND_MS, SOUND } from '../../src/config';
+import { CHIME_MIN_GAP_MS, HIT_BURST_MAX, HIT_BURST_WINDOW_MS, HIT_JITTER_MS, HIT_SOUND_MS, SOUND, SOUND_MASTER_GAIN } from '../../src/config';
 import { hitVolume, RateLimiter, SoundPlayer } from '../../src/audio/sound';
 
 describe('hitVolume', () => {
@@ -47,41 +47,68 @@ interface PlayedNote {
   start: number;
   stop: number;
   peak: number;
+  /** The gain node this oscillator was connected to. */
+  gainNode: FakeNode | null;
 }
 
-interface FakeGain {
-  gain: {
+/** A graph node of the fake: records where it was connected to. */
+interface FakeNode {
+  name: string;
+  targets: FakeNode[];
+  connect: (node: FakeNode) => FakeNode;
+  gain?: {
+    value: number;
     peak: number;
     setValueAtTime: () => void;
     linearRampToValueAtTime: (value: number) => void;
     exponentialRampToValueAtTime: () => void;
   };
-  connect: () => void;
 }
 
-/** A stand-in for the parts of AudioContext that SoundPlayer uses; it records what would be played. */
+/** A stand-in for the parts of AudioContext that SoundPlayer uses; it records what would be played and how it is wired. */
 function fakeContext(initialState: string = 'suspended') {
   const notes: PlayedNote[] = [];
-  const createGain = (): FakeGain => {
-    const gain: FakeGain['gain'] = {
+  const gains: FakeNode[] = [];
+  const compressors: FakeNode[] = [];
+  const node = (name: string): FakeNode => {
+    const n: FakeNode = {
+      name,
+      targets: [],
+      connect: (target) => {
+        n.targets.push(target);
+        return target;
+      },
+    };
+    return n;
+  };
+  const createGain = (): FakeNode => {
+    const n = node('gain');
+    const gain: NonNullable<FakeNode['gain']> = {
+      value: 1,
       peak: 0,
       setValueAtTime: () => undefined,
       linearRampToValueAtTime: (value) => void (gain.peak = Math.max(gain.peak, value)),
       exponentialRampToValueAtTime: () => undefined,
     };
-    return { gain, connect: () => undefined };
+    n.gain = gain;
+    gains.push(n);
+    return n;
   };
   const ctx = {
     state: initialState,
     currentTime: 10,
-    destination: {},
+    destination: node('destination'),
     resume: vi.fn(async () => {
       ctx.state = 'running';
     }),
     createGain,
+    createDynamicsCompressor: (): FakeNode => {
+      const n = node('compressor');
+      compressors.push(n);
+      return n;
+    },
     createOscillator: (): unknown => {
-      const note: PlayedNote = { type: '', hz: [], start: -1, stop: -1, peak: 0 };
-      let gainNode: FakeGain | null = null;
+      const note: PlayedNote = { type: '', hz: [], start: -1, stop: -1, peak: 0, gainNode: null };
       notes.push(note);
       return {
         set type(value: string) {
@@ -91,19 +118,27 @@ function fakeContext(initialState: string = 'suspended') {
           setValueAtTime: (hz: number) => void note.hz.push(hz),
           exponentialRampToValueAtTime: (hz: number) => void note.hz.push(hz),
         },
-        connect: (node: FakeGain) => {
-          gainNode = node;
-          return node;
+        connect: (target: FakeNode) => {
+          note.gainNode = target;
+          return target;
         },
         start: (when: number) => void (note.start = when),
         stop: (when: number) => {
           note.stop = when;
-          note.peak = gainNode?.gain.peak ?? 0;
+          note.peak = note.gainNode?.gain?.peak ?? 0;
         },
       };
     },
   };
-  return { ctx, notes, asContext: () => ctx as unknown as AudioContext };
+  return { ctx, notes, gains, compressors, asContext: () => ctx as unknown as AudioContext };
+}
+
+/** A SoundPlayer on a fake context whose random source is fixed (default 0), already unlocked. */
+function unlockedPlayer(random: () => number = () => 0) {
+  const fake = fakeContext();
+  const player = new SoundPlayer(fake.asContext, random);
+  player.unlock();
+  return { ...fake, player };
 }
 
 afterEach(() => {
@@ -199,36 +234,36 @@ describe('SoundPlayer with a context', () => {
   });
 
   it('[REQ-RAC-10] plays one short percussive tone per hit, as loud as hitVolume(speed) says', () => {
-    const { notes, asContext } = fakeContext();
+    const { notes, player } = unlockedPlayer();
     vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const player = new SoundPlayer(asContext);
-    player.unlock();
     player.hit(0, 5);
     expect(notes).toHaveLength(1);
     const [note] = notes;
     expect(note.peak).toBeCloseTo(hitVolume(5));
-    expect(note.start).toBe(10); // now
+    expect(note.start).toBe(10); // now (no jitter with a random source fixed at 0)
     expect(note.stop - note.start).toBeGreaterThanOrEqual(HIT_SOUND_MS / 1000);
     expect(note.stop - note.start).toBeLessThan((HIT_SOUND_MS / 1000) * 2); // a click, not a note
   });
 
   it('[REQ-RAC-10] hits obey the limiter: 80 ms per marble and 12 per second overall', () => {
-    const { notes, asContext } = fakeContext();
+    const { ctx, notes, player } = unlockedPlayer();
     const now = vi.spyOn(performance, 'now');
-    const player = new SoundPlayer(asContext);
-    player.unlock();
+    const at = (ms: number): void => {
+      now.mockReturnValue(ms);
+      ctx.currentTime = 10 + ms / 1000; // the audio clock runs with the page clock
+    };
 
-    now.mockReturnValue(0);
+    at(0);
     player.hit(0, 5);
-    now.mockReturnValue(50);
+    at(50);
     player.hit(0, 5); // same marble 50 ms later
     expect(notes).toHaveLength(1);
-    now.mockReturnValue(80);
+    at(80);
     player.hit(0, 5);
     expect(notes).toHaveLength(2);
 
     for (let i = 0; i < 20; i++) {
-      now.mockReturnValue(100 + i);
+      at(100 + i * 16); // one per frame: no burst, so only the limiter says no
       player.hit(i + 1, 5);
     }
     expect(notes).toHaveLength(12); // twelve within the second, counting the first two
@@ -273,5 +308,152 @@ describe('SoundPlayer with a context', () => {
       player.chime();
       player.fanfare();
     }).not.toThrow();
+  });
+});
+
+describe('SoundPlayer output chain and coalescing (DES-16)', () => {
+  it('[REQ-RAC-10] every tone goes through one master gain, then a compressor, then the destination', () => {
+    const { ctx, notes, gains, compressors, player } = unlockedPlayer();
+    // built once, when the context is created: master gain -> compressor -> destination
+    expect(gains).toHaveLength(1);
+    expect(compressors).toHaveLength(1);
+    const [master] = gains;
+    const [compressor] = compressors;
+    expect(master.gain?.value).toBe(SOUND_MASTER_GAIN);
+    expect(master.targets).toEqual([compressor]);
+    expect(compressor.targets).toEqual([ctx.destination]);
+
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    player.hit(0, 5);
+    player.chime();
+    ctx.currentTime += 5;
+    player.fanfare();
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) {
+      expect(note.gainNode).not.toBe(master); // a per-tone gain of its own...
+      expect(note.gainNode?.targets).toEqual([master]); // ...that feeds the master, never the destination
+    }
+    expect(gains.filter((g) => g.targets.includes(ctx.destination as unknown as FakeNode))).toHaveLength(0);
+    expect(gains).toHaveLength(1 + notes.length);
+  });
+
+  it('[REQ-RAC-10] unlock() builds the chain once, however many taps come', () => {
+    const { gains, compressors, player } = unlockedPlayer();
+    player.unlock();
+    player.unlock();
+    expect(gains).toHaveLength(1);
+    expect(compressors).toHaveLength(1);
+  });
+
+  it('[REQ-RAC-10] a context that cannot build the chain stays silent rather than playing straight to the destination', () => {
+    const { ctx, notes, asContext } = fakeContext();
+    ctx.createDynamicsCompressor = () => {
+      throw new Error('no compressor');
+    };
+    const player = new SoundPlayer(asContext, () => 0);
+    expect(() => {
+      player.unlock();
+      player.hit(0, 5);
+      player.chime();
+      player.fanfare();
+    }).not.toThrow();
+    expect(notes).toHaveLength(0);
+  });
+
+  it('[REQ-RAC-10] eight hits at the same instant give three tones', () => {
+    const { notes, player } = unlockedPlayer();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    for (let marble = 0; marble < 8; marble++) player.hit(marble, 8);
+    expect(HIT_BURST_MAX).toBe(3);
+    expect(notes).toHaveLength(HIT_BURST_MAX);
+  });
+
+  it('[REQ-RAC-10] the burst cap is on start times: hits a frame later are heard, and refused hits cost the limiter nothing', () => {
+    const { ctx, notes, player } = unlockedPlayer();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    for (let marble = 0; marble < 8; marble++) player.hit(marble, 8); // 3 heard, 5 refused
+    expect(notes).toHaveLength(3);
+
+    now.mockReturnValue(1017); // the next frame, 17 ms on: beyond the 15 ms window
+    ctx.currentTime += 0.017;
+    expect(HIT_BURST_WINDOW_MS).toBeLessThan(17);
+    player.hit(3, 8); // marble 3 was refused a moment ago; that refusal did not start its own 80 ms
+    player.hit(4, 8);
+    player.hit(5, 8);
+    player.hit(6, 8); // a fourth in this window
+    expect(notes).toHaveLength(6);
+  });
+
+  it('[REQ-RAC-10] each hit starts a random 0..8 ms after now, so copies do not add in phase', () => {
+    const randoms = [0, 0.25, 0.999];
+    let next = 0;
+    const { notes, player } = unlockedPlayer(() => randoms[next++]);
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    for (let marble = 0; marble < 3; marble++) player.hit(marble, 8);
+    expect(HIT_JITTER_MS).toBe(8);
+    const offsets = notes.map((n) => (n.start - 10) * 1000);
+    expect(offsets[0]).toBeCloseTo(0);
+    expect(offsets[1]).toBeCloseTo(2);
+    expect(offsets[2]).toBeCloseTo(7.992);
+    for (const offset of offsets) {
+      expect(offset).toBeGreaterThanOrEqual(0);
+      expect(offset).toBeLessThan(HIT_JITTER_MS);
+    }
+    for (const n of notes) expect(n.stop).toBeGreaterThan(n.start); // the tone's end moves with its start
+  });
+
+  it('[REQ-RAC-10] with the real random source the offsets stay inside 0..8 ms', () => {
+    const { notes, player } = unlockedPlayer(Math.random);
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    for (let marble = 0; marble < 3; marble++) player.hit(marble, 8);
+    for (const n of notes) {
+      expect(n.start - 10).toBeGreaterThanOrEqual(0);
+      expect(n.start - 10).toBeLessThan(HIT_JITTER_MS / 1000);
+    }
+  });
+
+  it('[REQ-RAC-10] the fanfare and chimes in the same frame sound as the fanfare only', () => {
+    const { notes, player } = unlockedPlayer();
+    player.fanfare(); // a tie at the goal: the first finish plays the fanfare, five more arrive in the same step
+    for (let i = 0; i < 5; i++) player.chime();
+    expect(notes.map((n) => n.hz[0])).toEqual([...SOUND.fanfare.hz]);
+  });
+
+  it('[REQ-RAC-10] a chime is ignored for as long as the fanfare sounds, and plays once it has ended', () => {
+    const { ctx, notes, player } = unlockedPlayer();
+    player.fanfare();
+    const { hz, stepS, lastNoteS } = SOUND.fanfare;
+    const fanfareS = (hz.length - 1) * stepS + lastNoteS; // from its first note's start to its last note's end
+    ctx.currentTime = 10 + fanfareS - 0.01;
+    player.chime();
+    expect(notes).toHaveLength(4); // still sounding
+    ctx.currentTime = 10 + fanfareS + 0.01;
+    player.chime();
+    expect(notes).toHaveLength(6); // over: the chime's two notes
+  });
+
+  it('[REQ-RAC-10] two chimes 50 ms apart give one; 130 ms apart give two', () => {
+    expect(CHIME_MIN_GAP_MS).toBe(120);
+    const near = unlockedPlayer();
+    near.player.chime();
+    near.ctx.currentTime += 0.05;
+    near.player.chime();
+    expect(near.notes).toHaveLength(2); // one chime = two notes
+
+    const far = unlockedPlayer();
+    far.player.chime();
+    far.ctx.currentTime += 0.13;
+    far.player.chime();
+    expect(far.notes).toHaveLength(4);
+  });
+
+  it('[REQ-RAC-10] an ignored chime does not push the next one back: the gap is from the last chime that sounded', () => {
+    const { ctx, notes, player } = unlockedPlayer();
+    player.chime(); // 10.00
+    ctx.currentTime = 10.05;
+    player.chime(); // ignored
+    ctx.currentTime = 10.13; // 130 ms after the one that sounded, 80 ms after the ignored one
+    player.chime();
+    expect(notes).toHaveLength(4);
   });
 });

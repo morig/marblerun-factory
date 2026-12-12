@@ -249,10 +249,10 @@ test('[REQ-RAC-08] a race for a course that does not exist goes back to the list
   await expect(page).not.toHaveURL(/#\/race\//);
 });
 
-test('[REQ-RAC-10] the first goal plays the fanfare and the others a chime, once per race', async ({ page }) => {
+test('[REQ-RAC-10] the first goal plays the fanfare once per race, and a tie at the goal adds no chimes on top of it', async ({ page }) => {
   test.skip(!(await hasWebAudio(page)), 'this browser has no Web Audio');
   const FANFARE = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
-  const CHIME_HIGH = 1318.5; // the second note of the chime; nothing else plays it
+  const CHIME_HIGH = 1318.5; // the second note of the chime; nothing else plays it (the chime itself is unit-tested)
   const count = (hz: number[], note: number): number => hz.filter((h) => h === note).length;
   await installAudioSpy(page);
   await page.reload();
@@ -269,15 +269,14 @@ test('[REQ-RAC-10] the first goal plays the fanfare and the others a chime, once
   await expect(page.getByTestId('result-row')).toHaveCount(8, { timeout: 15_000 });
   let hz = (await audioStats(page)).hz;
   expect((await audioStats(page)).state).toBe('running');
+  // All eight marbles fall into the goal together: one fanfare, and the seven other finishes are swallowed by it (DES-16).
   for (const note of FANFARE) expect(count(hz, note)).toBe(1);
-  expect(count(hz, CHIME_HIGH)).toBe(7);
-  // The fanfare comes before every chime.
-  expect(hz.indexOf(FANFARE[0])).toBeLessThan(hz.indexOf(CHIME_HIGH));
+  expect(count(hz, CHIME_HIGH)).toBe(0);
 
   // The next race starts from a fanfare again.
   await page.getByRole('button', { name: 'もういっかい' }).click();
   await expect(page.getByTestId('result-row')).toHaveCount(8, { timeout: 15_000 });
   hz = (await audioStats(page)).hz;
   for (const note of FANFARE) expect(count(hz, note)).toBe(2);
-  expect(count(hz, CHIME_HIGH)).toBe(14);
+  expect(count(hz, CHIME_HIGH)).toBe(0);
 });
