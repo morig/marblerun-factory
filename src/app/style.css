@@ -408,3 +408,160 @@ body {
     display: flex;
   }
 }
+
+/* hidden 属性は、display を決めているクラス（.btn など）より強い */
+
+[hidden] {
+  display: none !important;
+}
+
+/* レース（横向き。DES-12）: 全面の canvas に、左上の「おわり」と、上辺のゴールした順の丸を重ねる */
+
+.race-screen {
+  overflow: hidden;
+  background: #37474f; /* 世界の外と同じ色。canvas が描かれる前に見える */
+}
+
+.race-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.race-end {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  min-width: 104px;
+  min-height: 52px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 22px;
+}
+
+/* 丸の列はおわりボタンの右に左から並べる。増えても、先に並んだ丸は動かない */
+.finish-dots {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: calc(max(12px, env(safe-area-inset-left)) + 104px + 16px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 12px;
+  border-radius: 26px;
+  background: rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.finish-dots:empty {
+  display: none;
+}
+
+.finish-dot {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  animation: dot-pop 0.25s ease-out;
+}
+
+@keyframes dot-pop {
+  0% {
+    transform: scale(0);
+  }
+  70% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* レースの結果 */
+
+.result-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.result-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-height: 100%;
+  padding: 14px 24px;
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+.result-title {
+  margin: 0;
+  font-size: 26px;
+}
+
+/* 8行を縦に4つずつ2列。小さな画面の高さに収める */
+.result-list {
+  display: grid;
+  grid-template-rows: repeat(4, auto);
+  grid-auto-flow: column;
+  gap: 6px 20px;
+}
+
+.result-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 128px;
+  padding: 4px 14px;
+  border-radius: 12px;
+  background: #fff3cd;
+}
+
+.result-row:not([data-status='finished']) {
+  background: #e0e0e0;
+}
+
+.result-rank {
+  min-width: 1em;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.result-dot {
+  width: 32px;
+  height: 32px;
+  border: 3px solid rgba(0, 0, 0, 0.2);
+  border-radius: 50%;
+}
+
+.result-row:not([data-status='finished']) .result-dot {
+  opacity: 0.55;
+}
+
+.result-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.result-btn {
+  min-height: 56px;
+  font-size: 22px;
+}
+
+.result-btn:not(.btn-primary) {
+  background: #cfd8dc;
+}

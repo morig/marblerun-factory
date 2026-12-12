@@ -5,6 +5,7 @@ import { COPY } from './copy';
 import { setDebug } from './debug';
 import { createEditorScreen } from './editorScreen';
 import { createListScreen } from './listScreen';
+import { createRaceScreen } from './raceScreen';
 import { Router, type AppContext } from './router';
 import { makeThumbnail } from './thumbnail';
 import './style.css';
@@ -40,7 +41,7 @@ async function main(): Promise<void> {
   new Router(root, ctx, {
     list: createListScreen,
     editor: createEditorScreen,
-    race: createEditorScreen, // 仮。Task 16 でレース画面に置き換える
+    race: createRaceScreen,
   }).start();
 }
 

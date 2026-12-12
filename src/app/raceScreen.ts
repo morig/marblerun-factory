@@ -1,0 +1,356 @@
+import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RESULT_DELAY_SECONDS, START_POS } from '../config';
+import { GestureRecognizer, type GestureIntent, type PointerSample } from '../editor/gestures';
+import { isFree } from '../model/course';
+import type { Course, Vec2 } from '../model/types';
+import { RaceCamera } from '../race/camera';
+import { interpolateMarbles, stepsForFrame, TrailBuffer } from '../race/loop';
+import { Renderer, type MarbleDraw } from '../render/renderer';
+import { clampView, explorableBounds, type CameraView, type Viewport } from '../render/view';
+import { mulberry32 } from '../sim/rng';
+import { RaceSim, type MarbleView, type RaceEvent } from '../sim/raceSim';
+import { COPY } from './copy';
+import { setDebug } from './debug';
+import { showResult } from './resultOverlay';
+import type { AppContext, Router, Screen } from './router';
+
+/**
+ * レース画面（DES-12, DES-14）。コースを読み込んだら RaceSim を作り、requestAnimationFrame ごとに固定ステップで進めて、
+ * 直前と今の状態の間を補間して描く。画面は全面の canvas に、左上の「おわり」と、上辺のゴールした順の丸。
+ * 全員がゴール・失格になって RESULT_DELAY_SECONDS たつか「おわり」で結果を出す。レースはコースを書き換えない（REQ-RAC-09）。
+ * canvas への指はカメラを動かすだけで、部品には何もしない（REQ-GEN-01）。
+ */
+export function createRaceScreen(ctx: AppContext, router: Router, courseId: string): Screen {
+  let el: HTMLElement | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let endButton: HTMLButtonElement | null = null;
+  let dots: HTMLElement | null = null;
+
+  // コースを読み込んだあとに決まるもの
+  let course: Course | null = null;
+  let renderer: Renderer | null = null;
+  let bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  let startAt: Vec2 = START_POS;
+  let goalAt: Vec2 = START_POS;
+  let freeIds: string[] = [];
+
+  // レースごとに作り直すもの
+  let sim: RaceSim | null = null;
+  let prev: MarbleView[] = [];
+  let curr: MarbleView[] = [];
+  let drawn: MarbleDraw[] = [];
+  let trails = new TrailBuffer();
+  let acc = 0;
+  let lastTime: number | null = null;
+  /** isOver になってからの経過（フレームの時間）。まだなら null。 */
+  let overElapsed: number | null = null;
+  let phase: 'running' | 'done' = 'running';
+  let closeResult: (() => void) | null = null;
+
+  // 画面の大きさ。カメラは画面の大きさが決まってから作る（RaceCamera は大きさを後から変えられない）
+  let vp: Viewport | null = null;
+  let camera: RaceCamera | null = null;
+
+  let frame: number | null = null;
+  let disposed = false;
+  const cleanups: Array<() => void> = [];
+
+  // ---- レース ----
+
+  /** 新しい種で RaceSim を作る（前のものは捨てる）。丸・残像・補間の状態も最初から。 */
+  function startRace(): void {
+    if (course === null) return;
+    sim?.dispose();
+    sim = new RaceSim(course, { rng: mulberry32(Date.now()) });
+    prev = curr = sim.marbles();
+    drawn = interpolateMarbles(prev, curr, 1);
+    trails = new TrailBuffer();
+    acc = 0;
+    lastTime = null;
+    overElapsed = null;
+    phase = 'running';
+    dots?.replaceChildren();
+    setDebug('race', sim);
+  }
+
+  function startView(viewport: Viewport): CameraView {
+    return clampView({ cx: startAt.x, cy: startAt.y, zoom: 1 }, viewport, bounds, RACE_ZOOM);
+  }
+
+  /** 画面の大きさが決まった・変わった。カメラは大きさごと作り直し、今の表示を引き継ぐ。 */
+  function resize(width: number, height: number): void {
+    if (renderer === null || width <= 0 || height <= 0) return; // 隠れている: 描くものがない
+    const next: Viewport = { width, height };
+    renderer.resize(next, window.devicePixelRatio || 1);
+    camera = new RaceCamera(next, bounds, camera ? camera.view : startView(next));
+    vp = next;
+    setDebug('raceCamera', camera);
+    draw(); // 解像度を変えると canvas は消える
+    schedule();
+  }
+
+  function schedule(): void {
+    if (frame !== null || disposed || phase !== 'running' || camera === null) return;
+    frame = requestAnimationFrame(onFrame);
+  }
+
+  function onFrame(now: number): void {
+    frame = null;
+    const live = sim;
+    const cam = camera;
+    if (disposed || phase !== 'running' || live === null || cam === null) return;
+    const frameDt = lastTime === null ? 0 : Math.min(Math.max((now - lastTime) / 1000, 0), MAX_FRAME_DT);
+    lastTime = now;
+
+    advance(live, frameDt);
+    // 終わっていれば最後の状態をそのまま描く（途中で終わると prev が古いこともある）
+    const alpha = live.isOver() ? 1 : Math.min(1, acc / FIXED_DT);
+    drawn = interpolateMarbles(prev, curr, alpha);
+    curr.forEach((m, i) => {
+      if (m.status === 'running') trails.push(i, drawn[i], frameDt);
+      else trails.clear(i);
+      drawn[i].trail = trails.get(i);
+    });
+    cam.update(frameDt, {
+      marbles: curr.map((m) => ({ x: m.x, y: m.y, vx: m.vx, vy: m.vy, active: m.status === 'running' })),
+      goal: goalAt,
+      firstFinishSeen: curr.some((m) => m.status === 'finished'),
+    });
+    draw();
+
+    if (live.isOver()) {
+      overElapsed = (overElapsed ?? 0) + frameDt;
+      if (overElapsed >= RESULT_DELAY_SECONDS) {
+        finish();
+        return;
+      }
+    }
+    schedule();
+  }
+
+  /** 物理を進める（DES-14）。最後のステップの前の状態を prev に覚え、補間に使う。ステップがなければ prev・curr はそのまま。 */
+  function advance(live: RaceSim, frameDt: number): void {
+    const run = stepsForFrame(acc, frameDt);
+    acc = run.acc;
+    let stepped = false;
+    for (let i = 0; i < run.steps && !live.isOver(); i++) {
+      if (i === run.steps - 1) prev = live.marbles();
+      onEvents(live.step());
+      stepped = true;
+    }
+    if (stepped) curr = live.marbles();
+  }
+
+  function onEvents(events: RaceEvent[]): void {
+    for (const event of events) {
+      switch (event.type) {
+        case 'finish':
+          addFinishDot(event.marble);
+          break;
+        case 'hit':
+        case 'launch':
+          break; // Task 17: 音はここから鳴らす
+        case 'out':
+          break; // 失格は、結果まで画面に出さない
+      }
+    }
+  }
+
+  /** ゴールした順に、色の丸を右へ足す（REQ-RAC-05）。途中の順位は出さない。 */
+  function addFinishDot(marble: number): void {
+    const color = MARBLE_COLORS[marble];
+    const dot = document.createElement('span');
+    dot.className = 'finish-dot';
+    dot.dataset.testid = 'finish-dot';
+    dot.dataset.color = color;
+    dot.style.background = color;
+    dots?.append(dot);
+  }
+
+  /** 今の状態を描く。 */
+  function draw(): void {
+    if (renderer === null || camera === null || sim === null || course === null) return;
+    const poses = sim.partPoses();
+    // 落ちて消えた自由部品は、描かない
+    const removed = new Set(freeIds.filter((id) => !poses.has(id)));
+    renderer.draw({ course, poses, removed, marbles: drawn, showSpawn: false }, camera.view);
+  }
+
+  /** レースを終えて結果を出す。走っているマーブルは順位なし（REQ-RAC-07, REQ-RAC-08）。 */
+  function finish(): void {
+    const live = sim;
+    if (el === null || live === null || phase !== 'running') return;
+    phase = 'done';
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    const entries = live.end();
+    // 結果の下に残る絵: 各マーブルが止まった場所。これ以上は進めない
+    prev = curr = live.marbles();
+    drawn = interpolateMarbles(prev, curr, 1);
+    draw();
+    if (endButton) endButton.hidden = true;
+    closeResult = showResult(el, entries, { again: restart, edit: () => router.go({ name: 'editor', courseId }) });
+  }
+
+  /** もういっかい: 同じコースで、新しい種のレースを最初から。カメラもスタートの表示から。 */
+  function restart(): void {
+    closeResult?.();
+    closeResult = null;
+    startRace();
+    if (vp !== null) {
+      camera = new RaceCamera(vp, bounds, startView(vp));
+      setDebug('raceCamera', camera);
+    }
+    if (endButton) endButton.hidden = false;
+    draw();
+    schedule();
+  }
+
+  // ---- 指（カメラだけ。REQ-RAC-04, REQ-GEN-01） ----
+
+  // 何に触れても「何もない所」。タップは何もせず、ドラッグとピンチはカメラを動かす
+  const recognizer = new GestureRecognizer(() => ({ kind: 'empty' }));
+  const pointers = new Set<number>();
+  let dragLast: Vec2 | null = null;
+
+  function onPointer(e: PointerEvent, type: PointerSample['type']): void {
+    if (canvas === null) return;
+    if (type === 'down') {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // 捕まえられない指（すでに離れたなど）。そのまま扱う。
+      }
+      pointers.add(e.pointerId);
+    } else {
+      if (!pointers.has(e.pointerId)) return;
+      if (type !== 'move') pointers.delete(e.pointerId);
+    }
+    const box = canvas.getBoundingClientRect();
+    steer(recognizer.handle({ type, id: e.pointerId, x: e.clientX - box.left, y: e.clientY - box.top }));
+  }
+
+  /** 触れている指をすべて忘れる（画面が隠れた・フォーカスを失った・縦向きになったとき）。 */
+  function releasePointers(): void {
+    steer(recognizer.reset());
+    pointers.clear();
+  }
+
+  function steer(intents: GestureIntent[]): void {
+    for (const intent of intents) {
+      switch (intent.type) {
+        case 'dragStart':
+          dragLast = { x: intent.x, y: intent.y };
+          break;
+        case 'dragMove':
+        case 'dragEnd':
+          if (dragLast) camera?.manualPan(intent.x - dragLast.x, intent.y - dragLast.y);
+          dragLast = intent.type === 'dragMove' ? { x: intent.x, y: intent.y } : null;
+          break;
+        case 'dragCancel':
+          dragLast = null;
+          break;
+        case 'pinch':
+          camera?.manualPan(intent.dx, intent.dy);
+          camera?.manualPinch(intent.scale, { x: intent.cx, y: intent.cy });
+          break;
+        case 'tap':
+          break;
+      }
+    }
+  }
+
+  function listen<E extends Event>(target: EventTarget, type: string, handler: (e: E) => void): void {
+    const listener = handler as unknown as EventListener;
+    target.addEventListener(type, listener);
+    cleanups.push(() => target.removeEventListener(type, listener));
+  }
+
+  // ---- 画面 ----
+
+  async function load(): Promise<void> {
+    let loaded: Course | null = null;
+    try {
+      loaded = await ctx.repo.get(courseId);
+    } catch (e) {
+      console.warn('course load failed', e);
+    }
+    if (el === null || canvas === null) return; // 読み込み中に画面を離れた
+    if (loaded === null) {
+      router.go({ name: 'list' });
+      return;
+    }
+    course = loaded;
+    bounds = explorableBounds(loaded);
+    const start = loaded.parts.find((p) => p.kind === 'start');
+    const goal = loaded.parts.find((p) => p.kind === 'goal');
+    startAt = start ? { x: start.x, y: start.y } : START_POS;
+    goalAt = goal ? { x: goal.x, y: goal.y } : startAt;
+    freeIds = loaded.parts.filter(isFree).map((p) => p.id);
+    renderer = new Renderer(canvas);
+
+    const target = canvas;
+    listen<PointerEvent>(target, 'pointerdown', (e) => onPointer(e, 'down'));
+    listen<PointerEvent>(target, 'pointermove', (e) => onPointer(e, 'move'));
+    listen<PointerEvent>(target, 'pointerup', (e) => onPointer(e, 'up'));
+    listen<PointerEvent>(target, 'pointercancel', (e) => onPointer(e, 'cancel'));
+    // 捕まえていた指を失ったら cancel として渡す（渡さないと、その指が押されたままになる）
+    listen<PointerEvent>(target, 'lostpointercapture', (e) => onPointer(e, 'cancel'));
+    listen(window, 'blur', releasePointers);
+    listen(document, 'visibilitychange', releasePointers);
+    listen<MediaQueryListEvent>(window.matchMedia('(orientation: portrait)'), 'change', (e) => {
+      if (e.matches) releasePointers();
+    });
+
+    startRace();
+    const observer = new ResizeObserver((entries) => {
+      const box = entries.at(-1)?.contentRect;
+      if (box) resize(box.width, box.height);
+    });
+    observer.observe(target);
+    cleanups.push(() => observer.disconnect());
+    const box = target.getBoundingClientRect();
+    resize(box.width, box.height);
+  }
+
+  return {
+    mount(root) {
+      const screen = document.createElement('div');
+      screen.className = 'screen race-screen';
+      screen.dataset.courseId = courseId;
+
+      canvas = document.createElement('canvas');
+      canvas.className = 'race-canvas';
+
+      endButton = document.createElement('button');
+      endButton.type = 'button';
+      endButton.className = 'btn race-end';
+      endButton.textContent = COPY.end;
+      endButton.addEventListener('click', finish);
+
+      dots = document.createElement('div');
+      dots.className = 'finish-dots';
+
+      screen.append(canvas, endButton, dots);
+      root.append(screen);
+      el = screen;
+      void load();
+    },
+    unmount() {
+      disposed = true;
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      closeResult?.();
+      closeResult = null;
+      sim?.dispose();
+      sim = null;
+      el?.remove();
+      el = null;
+      canvas = null;
+      endButton = null;
+      dots = null;
+    },
+  };
+}
