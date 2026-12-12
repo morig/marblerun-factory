@@ -8,10 +8,10 @@
 | --- | --- | --- | --- | --- | --- |
 | REQ-GEN-01 | 子どもがやることは2つだけ。1. コースを作る 2. レースを見る（レース中に部品を操作することはない） | DES-01, DES-12, DES-14 | 16 | `e2e/race.spec.ts` | - |
 | REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
-| REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `e2e/list.spec.ts` | MC-10 |
+| REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `tests/app/raceScreen.dom.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts` | MC-10 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | `e2e/pwa.spec.ts` | MC-01, MC-02 |
 | REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/perf/ghosts.perf.test.ts`, `tests/race/loop.test.ts`, `tests/render/view.test.ts`, `e2e/race.spec.ts` | MC-01 |
-| AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts` | MC-03 |
+| AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/controller.dom.test.ts`, `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts`, `e2e/editor.spec.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/race/camera.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
@@ -26,7 +26,7 @@
 | REQ-PRT-01 | 部品は置くときに次のどれかを選ぶ。置いた後に固定と自由を切り替えることはできない（変えたいときは消して置き直す）。 | DES-03, DES-10 | 2, 9, 15 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-PRT-02 | 固定部品（うごかない）: 長方形、円、三角形。灰色の石のような見た目。重力でも衝突でも動かない | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-03 | 自由部品（うごく）: 長方形、円、三角形。木目の見た目。重力と衝突で動く | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
-| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
+| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
@@ -41,9 +41,9 @@
 | REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | MC-14 |
 | REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts`, `tests/render/view.test.ts` | - |
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/app/listScreen.test.ts`, `tests/app/router.test.ts`, `tests/editor/store.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts`, `e2e/editor.spec.ts`, `e2e/list.spec.ts` | - |
-| REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | `e2e/editor.spec.ts` | - |
+| REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | `tests/app/editorScreen.dom.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | `tests/editor/controller.dom.test.ts`, `e2e/editor.spec.ts` | - |
-| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/editor/gestures.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | - |
+| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/editor/controller.dom.test.ts`, `tests/editor/gestures.test.ts`, `tests/render/selection.dom.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | `tests/editor/store.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | `tests/editor/store.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
