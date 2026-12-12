@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 37
+要件: 60、抜け: 33
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -23,16 +23,16 @@
 | REQ-PHY-03 | マーブル同士は衝突しない（すり抜ける）。マーブルと部品は衝突する | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PHY-04 | 動く部品の世界は全マーブルで共通。先頭のマーブルが倒したドミノは、後続のマーブルにとって倒れたまま。マーブル同士の干渉はこの間接的なものだけ | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PHY-05 | 同じ条件なら毎回同じ結果になってよい（決定論的でよい）。ただしスタート位置に微小なランダムを入れ、レースごとに展開が変わるようにする | DES-07 | 6, 16 | `tests/sim/raceSim.test.ts` | - |
-| REQ-PRT-01 | 部品は置くときに次のどれかを選ぶ。置いた後に固定と自由を切り替えることはできない（変えたいときは消して置き直す）。 | DES-03, DES-10 | 2, 9, 15 | `tests/model/course.test.ts` | - |
+| REQ-PRT-01 | 部品は置くときに次のどれかを選ぶ。置いた後に固定と自由を切り替えることはできない（変えたいときは消して置き直す）。 | DES-03, DES-10 | 2, 9, 15 | `tests/editor/store.test.ts`, `tests/model/course.test.ts` | - |
 | REQ-PRT-02 | 固定部品（うごかない）: 長方形、円、三角形。灰色の石のような見た目。重力でも衝突でも動かない | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-03 | 自由部品（うごく）: 長方形、円、三角形。木目の見た目。重力と衝突で動く | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
-| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
+| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
-| REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 8b, 9 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
-| REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 8b, 9 | `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-PRT-11 | すべての部品は、移動、大きさ変更（縦と横を別々に）、回転ができる | DES-03, DES-04 | 2, 3, 15 | `tests/model/course.test.ts`, `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts` | - |
 | REQ-PRT-12 | 全部品の素材は同じ（摩擦、弾み具合は一律） | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-PRT-13 | くぎのない自由部品は重力で落ちる。一番下の部品より下まで落ちたら消える（改訂1: 広いコースでは「コースの下端」を一番下の部品の下端とする）。床の上で倒れたドミノはそのまま残る。倒れた部品が道を塞ぐ問題はコースの作り方で避ける（子どもの工夫に任せる。将来見直す可能性あり） | DES-03, DES-05 | 4, 8b | `tests/model/course.test.ts`, `tests/physics/world.test.ts` | - |
@@ -40,15 +40,15 @@
 | REQ-CRS-01 | 横向き。コースは横にも縦にも広い2Dの世界で、上下左右にスクロールして作る（改訂1） | DES-02, DES-11, DES-15 | 10, 15 | - | MC-14 |
 | REQ-CRS-02 | 広さは、6歳の子どもには果てがないと感じられるほど広くする（依頼者の要望。大人が感じる無限ほどでなくてよい）。横 10 画面 × 縦 20 画面分の固定の広さとし、見て回れる範囲は置いた部品のまわり画面1枚分までにする（作るほど広がって見え、何もない所で迷子にならない）。「のばす」はなくす（改訂1。広さと見て回れる範囲は設計者の判断） | DES-02, DES-03, DES-15 | 2, 8b, 10, 15 | `tests/model/course.test.ts` | MC-14 |
 | REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も外へは出ない（設計者の判断）。端まで来ると背景の模様が終わって見える（改訂1） | DES-05, DES-09, DES-15 | 4, 8, 10 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts` | - |
-| REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | - | - |
+| REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
 | REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | - | - |
 | REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | - | - |
-| REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | - | - |
-| REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | - | - |
-| REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts` | - |
-| REQ-EDT-07 | 重なり: 自由部品が他の部品と重なる置き方はできないようにする（物理の破綻を防ぐため）。固定部品同士（力部品、スタート、ゴールを含む）は重ねて置ける。石の板を重ねてV字やじょうごを作れるようにするため（設計者の判断） | DES-09 | 8 | `tests/editor/placement.test.ts` | - |
-| REQ-EDT-08 | ゴースト: 部品を置いた・動かした直後に、マーブルなしで約2秒分の物理を裏で試算する。動いてしまう部品があれば、落ち着く先の姿を半透明で表示し ⚠ を付ける。直すか、わざとそのままにするかは子どもが決める | DES-08, DES-15 | 7, 9, 10, 15 | `tests/sim/ghosts.test.ts` | - |
+| REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
+| REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
+| REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
+| REQ-EDT-07 | 重なり: 自由部品が他の部品と重なる置き方はできないようにする（物理の破綻を防ぐため）。固定部品同士（力部品、スタート、ゴールを含む）は重ねて置ける。石の板を重ねてV字やじょうごを作れるようにするため（設計者の判断） | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
+| REQ-EDT-08 | ゴースト: 部品を置いた・動かした直後に、マーブルなしで約2秒分の物理を裏で試算する。動いてしまう部品があれば、落ち着く先の姿を半透明で表示し ⚠ を付ける。直すか、わざとそのままにするかは子どもが決める | DES-08, DES-15 | 7, 9, 10, 15 | `tests/editor/store.test.ts`, `tests/sim/ghosts.test.ts` | - |
 | REQ-RAC-01 | マーブルは8個。大きさと重さは同じで、色だけが違う | DES-02, DES-07 | 2, 6 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-02 | カメラ: 走行中（ゴールも失格もしていない）のマーブル全員が入るように、自動で移動・ズームする。広がりすぎてズームの限界を超えたら、一番多くのマーブルが固まっている場所を映す。ゴール・失格したマーブルはカメラの対象から外す。広いコースでは上下左右に追う（改訂1） | DES-13 | 11 | - | - |
 | REQ-RAC-03 | 最初のマーブルがゴールしたら、ゴールの瞬間を約2秒見せてから、残りのマーブルへカメラを移す | DES-13 | 11 | - | - |
@@ -71,12 +71,9 @@
 
 - REQ-GEN-01: 自動テストも手動確認もない
 - REQ-ENV-01: 自動テストも手動確認もない
-- REQ-CRS-04: 自動テストも手動確認もない
 - REQ-EDT-01: 自動テストも手動確認もない
 - REQ-EDT-02: 自動テストも手動確認もない
 - REQ-EDT-03: 自動テストも手動確認もない
-- REQ-EDT-04: 自動テストも手動確認もない
-- REQ-EDT-05: 自動テストも手動確認もない
 - REQ-RAC-02: 自動テストも手動確認もない
 - REQ-RAC-03: 自動テストも手動確認もない
 - REQ-RAC-04: 自動テストも手動確認もない
@@ -84,7 +81,6 @@
 - REQ-RAC-08: 自動テストも手動確認もない
 - REQ-RAC-09: 自動テストも手動確認もない
 - DES-01: モジュールのファイルがない: src/app/router.ts
-- DES-10: モジュールのファイルがない: src/editor/store.ts
 - DES-11: モジュールのファイルがない: src/editor/gestures.ts
 - DES-11: モジュールのファイルがない: src/render/handles.ts
 - DES-11: モジュールのファイルがない: src/editor/controller.ts
