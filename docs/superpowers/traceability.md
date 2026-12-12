@@ -29,7 +29,7 @@
 | REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
-| REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
+| REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts`, `tests/render/cannon.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |

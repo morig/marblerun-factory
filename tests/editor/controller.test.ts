@@ -45,6 +45,25 @@ describe('resizePart', () => {
     expect(corner(huge, 1, 1).y).toBeCloseTo(corner(p, 1, 1).y);
   });
 
+  it('[REQ-PRT-11] a cannon never gets shorter than it is tall: squashing it stops at a square', () => {
+    const p = force('cannon', 5, 5, 0.4); // 1.2 x 0.5
+    const local = (x: number, y: number) => ({ x: Math.cos(0.4) * x - Math.sin(0.4) * y, y: Math.sin(0.4) * x + Math.cos(0.4) * y });
+    const narrow = resizePart(p, 'se', local(-0.9, 0.6)); // asks for w 0.3, h 1.1
+    expect(narrow.w).toBeCloseTo(0.3);
+    expect(narrow.h).toBeCloseTo(0.3);
+    expect(corner(narrow, -1, -1).x).toBeCloseTo(corner(p, -1, -1).x);
+    expect(corner(narrow, -1, -1).y).toBeCloseTo(corner(p, -1, -1).y);
+    const tall = resizePart(p, 'nw', local(0, -1.5)); // asks for h 2.0 with w 1.2
+    expect(tall.w).toBeCloseTo(1.2);
+    expect(tall.h).toBeCloseTo(1.2);
+    expect(corner(tall, 1, 1).x).toBeCloseTo(corner(p, 1, 1).x);
+    expect(corner(tall, 1, 1).y).toBeCloseTo(corner(p, 1, 1).y);
+    // Other parts may be taller than long.
+    const post = resizePart(fixed('rect', 5, 5, 2, 0.25), 'se', { x: -1.5, y: 1 });
+    expect(post.w).toBeCloseTo(0.5);
+    expect(post.h).toBeCloseTo(1.25);
+  });
+
   it('[REQ-PRT-11] nails keep their relative spot on the part', () => {
     const p = free('rect', 10, 10, 2, 1, 0, [{ x: 0.5, y: -0.25 }, { x: -0.8, y: 0.4 }]);
     const r = resizePart(p, 'se', { x: 2, y: 1 }) as ShapePart; // w 2 → 4, h 1 → 2

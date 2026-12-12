@@ -207,24 +207,33 @@ function drawSpring(ctx: CanvasRenderingContext2D, part: ForcePart, scale: numbe
   paint(ctx, COLORS.springPlate, COLORS.springPlateEdge, scale);
 }
 
-/** 大砲: 青灰色の筒。砲口はローカル +x（暗い楕円）、後ろに石の軸（その真上が入口）。 */
+/**
+ * 大砲: 青灰色の筒。砲口はローカル +x（暗い楕円）、後ろに石の軸（その真上が入口）。
+ * 飾りは短い方の辺 s に合わせて大きさを決めるので、どんな大きさでも筒からはみ出さない。
+ * 軸は砲口の楕円の手前で止まるよう、狭いときは小さくする。
+ */
 function drawCannon(ctx: CanvasRenderingContext2D, part: ForcePart, scale: number): void {
   const { cannon } = LOOK;
   const hw = part.w / 2;
   const hh = part.h / 2;
+  const s = Math.min(part.w, part.h);
 
   ctx.beginPath();
-  ctx.roundRect(-hw, -hh, part.w, part.h, part.h * cannon.corner);
+  ctx.roundRect(-hw, -hh, part.w, part.h, s * cannon.corner);
   paint(ctx, COLORS.cannonTube, COLORS.cannonEdge, scale);
 
+  const muzzleX = hw - s * cannon.muzzleInset;
+  const muzzleRx = s * cannon.muzzleWidth;
   ctx.beginPath();
-  ctx.ellipse(hw - part.h * cannon.muzzleInset, 0, part.h * cannon.muzzleWidth, part.h * cannon.muzzleHeight, 0, 0, TAU);
+  ctx.ellipse(muzzleX, 0, muzzleRx, part.h * cannon.muzzleHeight, 0, 0, TAU);
   ctx.fillStyle = COLORS.cannonEdge;
   ctx.fill();
 
-  const hub = part.h * cannon.hub;
+  const hubX = -hw + s / 2;
+  const hub = Math.min(s * cannon.hub, muzzleX - muzzleRx - hubX - s * cannon.hubGap);
+  if (hub <= 0) return;
   ctx.beginPath();
-  ctx.arc(-hw + hh, 0, hub, 0, TAU);
+  ctx.arc(hubX, 0, hub, 0, TAU);
   paint(ctx, stone(ctx, -hub, hub), COLORS.stoneEdge, scale);
 }
 

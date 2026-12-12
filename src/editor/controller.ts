@@ -47,7 +47,8 @@ export function resizePart(part: Part, corner: Corner, delta: Vec2): Part {
   const sy = corner === 'sw' || corner === 'se' ? 1 : -1;
   const d = worldToLocal({ x: 0, y: 0, angle: part.angle }, delta);
   const w = clampSize(part.w + sx * d.x);
-  const h = clampSize(part.h + sy * d.y);
+  // 大砲は筒の長さより高くならない（縮めると正方形で止まる）。それより背が高いと筒に見えない
+  const h = part.kind === 'cannon' ? Math.min(clampSize(part.h + sy * d.y), w) : clampSize(part.h + sy * d.y);
   const anchor = localToWorld(part, { x: (-sx * part.w) / 2, y: (-sy * part.h) / 2 });
   const centre = localToWorld({ ...anchor, angle: part.angle }, { x: (sx * w) / 2, y: (sy * h) / 2 });
   const resized = { ...part, x: centre.x, y: centre.y, w, h };
