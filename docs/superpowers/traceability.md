@@ -2,21 +2,21 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 3
+要件: 60、抜け: 1
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
 | REQ-GEN-01 | 子どもがやることは2つだけ。1. コースを作る 2. レースを見る（レース中に部品を操作することはない） | DES-01, DES-12, DES-14 | 16 | `e2e/race.spec.ts` | - |
 | REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
 | REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `e2e/list.spec.ts` | MC-10 |
-| REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | - | MC-01, MC-02 |
+| REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | `e2e/pwa.spec.ts` | MC-01, MC-02 |
 | REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/perf/ghosts.perf.test.ts`, `tests/race/loop.test.ts`, `tests/render/view.test.ts`, `e2e/race.spec.ts` | MC-01 |
 | AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts`, `e2e/editor.spec.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/race/camera.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
 | REQ-TEC-01 | 開発機が Windows。iPhone 向けネイティブアプリのビルドには原則 Mac が必要なので、まずは Web アプリとして作る | DES-01 | 1, 20 | - | MC-08 |
-| REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-06 |
+| REQ-TEC-02 | オフラインで動く。データは端末内に保存する | DES-17, DES-18 | 12, 18 | `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts`, `e2e/pwa.spec.ts` | MC-06 |
 | REQ-TEC-03 | 将来、ストア向けアプリ化（例: Capacitor で包む）やログイン・課金を後付けできる構造にする | DES-17 | 12, 20 | `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-07 |
 | REQ-PHY-01 | 部品に役割はない。すべてただの物体として物理演算し、その結果でマーブルの進む方向が決まる | DES-05 | 4, 20 | `tests/physics/world.test.ts` | MC-11 |
 | REQ-PHY-02 | 例外は「力を出す部品」（ばね、大砲、扇風機）だけ | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
@@ -60,7 +60,7 @@
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | `e2e/race.spec.ts` | - |
 | REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/audio/sound.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts`, `e2e/editor.spec.ts`, `e2e/race.spec.ts` | MC-04 |
 | REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/race/camera.test.ts`, `tests/race/loop.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
-| REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | - | MC-06 |
+| REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | `e2e/pwa.spec.ts` | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
 | REQ-TEC-07 | 物理エンジンの条件（設計者の判断）: 積み重ね（ドミノ）が安定する、連続衝突判定で速い物体のすり抜けを防げる、静止した物体のスリープ、回転ジョイント（くぎ）がある。候補は Rapier（2D） | DES-05 | 4 | `tests/physics/world.test.ts` | - |
@@ -69,6 +69,4 @@
 
 ## 抜け
 
-- DES-18: モジュールのファイルがない: src/app/pwa.ts
-- DES-18: モジュールのファイルがない: public/icon.svg
 - DES-19: モジュールのファイルがない: .github/workflows/deploy.yml

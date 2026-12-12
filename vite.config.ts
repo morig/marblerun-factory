@@ -1,7 +1,35 @@
+import { VitePWA } from 'vite-plugin-pwa';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   base: '/marblerun-factory/',
+  plugins: [
+    // generateSW: precaches every built file, so the app (and Rapier's WASM, inlined in the main chunk) starts offline (DES-18).
+    // start_url and scope are left at the plugin defaults, which follow `base`.
+    VitePWA({
+      registerType: 'autoUpdate',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        maximumFileSizeToCacheInBytes: 5_000_000,
+      },
+      manifest: {
+        name: 'まーぶるらん',
+        short_name: 'まーぶるらん',
+        lang: 'ja',
+        display: 'standalone',
+        orientation: 'landscape',
+        // style.css の body の背景色
+        theme_color: '#fff7e0',
+        background_color: '#fff7e0',
+        icons: [
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+    }),
+  ],
   test: {
     // Two projects, run one after the other by sequence.groupOrder: every ordinary
     // test file first (in parallel as usual), then the wall-clock checks in tests/perf/

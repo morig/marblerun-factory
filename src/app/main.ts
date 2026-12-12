@@ -6,6 +6,7 @@ import { COPY } from './copy';
 import { setDebug } from './debug';
 import { createEditorScreen } from './editorScreen';
 import { createListScreen } from './listScreen';
+import { registerPwa, requestPersistentStorage } from './pwa';
 import { createRaceScreen } from './raceScreen';
 import { Router, type AppContext } from './router';
 import { makeThumbnail } from './thumbnail';
@@ -28,6 +29,8 @@ async function main(): Promise<void> {
   const root = document.getElementById('app');
   if (!root) throw new Error('#app not found');
 
+  registerPwa();
+  void requestPersistentStorage();
   await initPhysics();
   const repo = new IdbCourseRepository();
   const ctx: AppContext = { repo, autosaver: new Autosaver(repo, makeThumbnail), sound: new SoundPlayer() };
