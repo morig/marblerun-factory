@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 16
+要件: 60、抜け: 15
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@
 | REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `e2e/list.spec.ts` | MC-10 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | - | MC-01, MC-02 |
 | REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/render/view.test.ts`, `tests/sim/ghosts.test.ts` | MC-01 |
-| AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/model/geometry.test.ts` | MC-03 |
+| AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | AG-04 | レースが終わらない、または画面外で何が起きているか子どもにわからない | DES-07, DES-13 | 6, 11, 20 | `tests/race/camera.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | MC-12 |
@@ -43,7 +43,7 @@
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | `tests/app/listScreen.test.ts`, `tests/app/router.test.ts`, `tests/editor/store.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts`, `e2e/list.spec.ts` | - |
 | REQ-EDT-01 | 左の列（改訂1: 上部バーから変更）: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
 | REQ-EDT-02 | 右の列に部品トレイを常に表示する（改訂1: 下部から変更）。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | - | - |
-| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/render/view.test.ts` | - |
+| REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | `tests/editor/gestures.test.ts`, `tests/render/view.test.ts` | - |
 | REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | `tests/editor/store.test.ts` | - |
 | REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts` | - |
@@ -75,7 +75,6 @@
 - REQ-RAC-05: 自動テストも手動確認もない
 - REQ-RAC-08: 自動テストも手動確認もない
 - REQ-RAC-09: 自動テストも手動確認もない
-- DES-11: モジュールのファイルがない: src/editor/gestures.ts
 - DES-11: モジュールのファイルがない: src/editor/controller.ts
 - DES-12: モジュールのファイルがない: src/app/raceScreen.ts
 - DES-12: モジュールのファイルがない: src/app/resultOverlay.ts
