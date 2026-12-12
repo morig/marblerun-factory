@@ -13,7 +13,7 @@ import {
 } from '../config';
 import { localToWorld } from '../model/geometry';
 import type { Course, ForceKind, ForcePart, Part, Pose, Vec2 } from '../model/types';
-import { colliderSpec } from './colliders';
+import { colliderDescOf } from './colliderDesc';
 import { ForceSystem, forceSensorBox, isForcePart, type Launch } from './forces';
 import { getRapier, type RapierModule } from './rapier';
 
@@ -139,7 +139,7 @@ class RapierPhysicsWorld implements PhysicsWorld {
       .setRotation(part.angle);
     const body = this.world.createRigidBody(bodyDesc);
 
-    let desc = this.solid(this.shapeDesc(part));
+    let desc = this.solid(colliderDescOf(part));
     let owner: ColliderOwner;
     if (part.kind === 'goal') {
       desc = desc.setSensor(true).setCollisionGroups(GOAL_GROUPS).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
@@ -178,23 +178,6 @@ class RapierPhysicsWorld implements PhysicsWorld {
     if (part.kind === 'spring') desc = desc.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
     const sensor = this.attach(desc, body, { kind: 'sensor', id: part.id, role: part.kind });
     this.forces.addSensor(part, sensor);
-  }
-
-  /** colliderSpec を Rapier の形にする。素材と衝突グループはまだ付けない。 */
-  private shapeDesc(part: Part): ColliderDesc {
-    const R = this.R;
-    const spec = colliderSpec(part);
-    switch (spec.type) {
-      case 'ball':
-        return R.ColliderDesc.ball(spec.r);
-      case 'cuboid':
-        return R.ColliderDesc.cuboid(spec.hx, spec.hy);
-      case 'convex': {
-        const hull = R.ColliderDesc.convexHull(new Float32Array(spec.points.flatMap((p) => [p.x, p.y])));
-        if (!hull) throw new Error(`Part ${part.id}: cannot build a convex collider from its outline`);
-        return hull;
-      }
-    }
   }
 
   /** 全コライダー共通の素材（REQ-PRT-12）。 */

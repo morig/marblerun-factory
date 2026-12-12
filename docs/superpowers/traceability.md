@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 59、抜け: 42
+要件: 59、抜け: 38
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,7 @@
 | REQ-PRT-01 | 部品は置くときに次のどれかを選ぶ。置いた後に固定と自由を切り替えることはできない（変えたいときは消して置き直す）。 | DES-03, DES-10 | 2, 9, 15 | `tests/model/course.test.ts` | - |
 | REQ-PRT-02 | 固定部品（うごかない）: 長方形、円、三角形。灰色の石のような見た目。重力でも衝突でも動かない | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-03 | 自由部品（うごく）: 長方形、円、三角形。木目の見た目。重力と衝突で動く | DES-03, DES-04, DES-05, DES-15 | 3, 4, 10 | `tests/model/geometry.test.ts`, `tests/physics/colliders.test.ts`, `tests/physics/world.test.ts` | - |
-| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
+| REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
@@ -39,15 +39,15 @@
 | REQ-PRT-14 | 重さのバランスは「マーブルが当たれば、自由部品のドミノが倒れる」ことを満たすこと | DES-02, DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-CRS-01 | 縦長。幅は画面幅と同じ、縦向き固定、上下スクロールのみ | DES-02, DES-15 | 10, 15 | - | - |
 | REQ-CRS-02 | 新しいコースの長さは画面5枚分。下端の「のばす」で延長できる（提案・異論なし） | DES-02, DES-03, DES-10 | 2, 9, 15 | `tests/model/course.test.ts` | - |
-| REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も左右の画面外へは出ない（設計者の判断） | DES-05, DES-09 | 4, 8 | `tests/physics/world.test.ts` | - |
+| REQ-CRS-03 | コースの左右の端は見えない壁で、マーブルも部品も左右の画面外へは出ない（設計者の判断） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/physics/world.test.ts` | - |
 | REQ-CRS-04 | 端末内に自動保存する。複数のコースを持てる。コース一覧はサムネイル付き（提案・異論なし） | DES-10, DES-17 | 9, 12, 13, 15 | - | - |
 | REQ-EDT-01 | 上部バー: もどる、コース名、「▶ はしらせる」 | DES-12 | 15 | - | - |
 | REQ-EDT-02 | 下部に部品トレイを常に表示する。タブは「うごかない」「うごく」「ちから」。部品を指でトレイからコースへ引っぱり出して置く | DES-11, DES-12 | 15 | - | - |
 | REQ-EDT-03 | 操作: | DES-11, DES-15 | 10, 14, 15 | - | - |
 | REQ-EDT-04 | 「↶ もどす」ボタン（提案・異論なし） | DES-10 | 9, 15 | - | - |
 | REQ-EDT-05 | 編集中は物理を止める。部品は置いた位置と角度のまま静止する | DES-10 | 9, 15 | - | - |
-| REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | - | - |
-| REQ-EDT-07 | 重なり: 自由部品が他の部品と重なる置き方はできないようにする（物理の破綻を防ぐため）。固定部品同士（力部品、スタート、ゴールを含む）は重ねて置ける。石の板を重ねてV字やじょうごを作れるようにするため（設計者の判断） | DES-09 | 8 | - | - |
+| REQ-EDT-06 | 吸着: 自由部品を他の部品の上面の近くで離すと、ちょうどその上に乗る位置へ吸い付く。垂直・水平から ±5° 以内なら、まっすぐに補正する。吸着が働くのは置くときだけで、レース中は普通の物理 | DES-09 | 8 | `tests/editor/placement.test.ts` | - |
+| REQ-EDT-07 | 重なり: 自由部品が他の部品と重なる置き方はできないようにする（物理の破綻を防ぐため）。固定部品同士（力部品、スタート、ゴールを含む）は重ねて置ける。石の板を重ねてV字やじょうごを作れるようにするため（設計者の判断） | DES-09 | 8 | `tests/editor/placement.test.ts` | - |
 | REQ-EDT-08 | ゴースト: 部品を置いた・動かした直後に、マーブルなしで約2秒分の物理を裏で試算する。動いてしまう部品があれば、落ち着く先の姿を半透明で表示し ⚠ を付ける。直すか、わざとそのままにするかは子どもが決める | DES-08, DES-15 | 7, 9, 10, 15 | `tests/sim/ghosts.test.ts` | - |
 | REQ-RAC-01 | マーブルは8個。大きさと重さは同じで、色だけが違う | DES-02, DES-07 | 2, 6 | `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-RAC-02 | カメラ: 走行中（ゴールも失格もしていない）のマーブル全員が入るように、自動で移動・ズームする。広がりすぎてズームの限界を超えたら、一番多くのマーブルが固まっている場所を映す。ゴール・失格したマーブルはカメラの対象から外す | DES-13 | 11 | - | - |
@@ -77,8 +77,6 @@
 - REQ-EDT-03: 自動テストも手動確認もない
 - REQ-EDT-04: 自動テストも手動確認もない
 - REQ-EDT-05: 自動テストも手動確認もない
-- REQ-EDT-06: 自動テストも手動確認もない
-- REQ-EDT-07: 自動テストも手動確認もない
 - REQ-RAC-02: 自動テストも手動確認もない
 - REQ-RAC-03: 自動テストも手動確認もない
 - REQ-RAC-04: 自動テストも手動確認もない
@@ -86,8 +84,6 @@
 - REQ-RAC-08: 自動テストも手動確認もない
 - REQ-RAC-09: 自動テストも手動確認もない
 - DES-01: モジュールのファイルがない: src/app/router.ts
-- DES-09: モジュールのファイルがない: src/editor/placement.ts
-- DES-09: モジュールのファイルがない: src/physics/query.ts
 - DES-10: モジュールのファイルがない: src/editor/store.ts
 - DES-11: モジュールのファイルがない: src/editor/gestures.ts
 - DES-11: モジュールのファイルがない: src/render/handles.ts
