@@ -10,7 +10,7 @@
 | REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
 | REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `e2e/list.spec.ts` | MC-10 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | - | MC-01, MC-02 |
-| REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/render/view.test.ts`, `tests/sim/ghosts.test.ts` | MC-01 |
+| REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/perf/ghosts.perf.test.ts`, `tests/render/view.test.ts` | MC-01 |
 | AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts` | MC-03 |
 | AG-02 | 編集中に見えていた配置と、レース開始時の状態が予告なく食い違う（置いたドミノが勝手に倒れる等） | DES-08 | 7, 15 | `tests/sim/ghosts.test.ts` | - |
 | AG-03 | 速いマーブルが薄い部品をすり抜けるなど、物理の破綻が目に見える | DES-05 | 4 | `tests/physics/world.test.ts` | - |

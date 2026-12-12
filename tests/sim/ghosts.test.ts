@@ -1,5 +1,4 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Part } from '../../src/model/types';
 import { initPhysics } from '../../src/physics/rapier';
 import { computeGhosts } from '../../src/sim/ghosts';
 import { course, domino, fixed, floor, force, free } from '../helpers/courses';
@@ -28,10 +27,5 @@ describe('computeGhosts', () => {
   });
   it('[REQ-EDT-08] fixed and force parts never get ghosts', () => {
     expect(computeGhosts(course([fixed('rect', 4.5, 5, 1, 0.2), force('fan', 2, 5)]))).toEqual([]);
-  });
-  it('[REQ-ENV-04] 150 parts are evaluated within 200 ms', () => {
-    const parts: Part[] = [];
-    for (let i = 0; i < 15; i++) { parts.push(floor(5 + i * 2.2, `f${i}`)); for (let k = 0; k < 9; k++) parts.push(domino(0.5 + k, 5 + i * 2.2, 0, `d${i}-${k}`)); }
-    const t = performance.now(); computeGhosts(course(parts, { height: 40 })); expect(performance.now() - t).toBeLessThan(200);
   });
 });
