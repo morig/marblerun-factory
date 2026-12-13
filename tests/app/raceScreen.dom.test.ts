@@ -214,6 +214,32 @@ describe('the race screen and a cannon that is charging', () => {
     expect(scenes().at(-1)!.hidden?.has('ball')).toBeFalsy();
   });
 
+  it('[REQ-PRT-07] a marble a cannon is still holding when おわり is pressed stays hidden in the picture behind the result', async () => {
+    await mountRace([force('cannon', 80, 5.5, 0, 'c'), free('circle', 79.6, 4.55, 0.4, 0.4, 0, [], 'ball')]);
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    const last = (): Scene | undefined => draw.mock.calls.at(-1)?.[0];
+    const hiddenMarbles = (scene: Scene | undefined): number[] => (scene?.marbles ?? []).flatMap((m, i) => (m.hidden ? [i] : []));
+    let now = 1000;
+    for (let i = 0; i < 600 && hiddenMarbles(last()).length === 0; i++) {
+      runFrame(now);
+      now += 1000 / 60;
+    }
+    const held = hiddenMarbles(last());
+    const heldParts = [...(last()?.hidden ?? [])];
+    expect(held.length).toBeGreaterThan(0); // a marble sits in the cannon
+    const drawsBefore = draw.mock.calls.length;
+
+    [...document.querySelectorAll('button')].find((b) => b.textContent === COPY.end)!.click();
+    expect(draw.mock.calls.length).toBeGreaterThan(drawsBefore); // the last picture, which stays under the result
+    const final = last()!;
+    expect(hiddenMarbles(final)).toEqual(held); // still hidden (and only those): not shown at the tube's centre
+    expect([...(final.hidden ?? [])]).toEqual(heldParts); // like a free part held by the cannon
+    expect(document.querySelectorAll('[data-status=unranked]').length).toBeGreaterThanOrEqual(held.length); // they are in the result as unranked
+    // a later redraw (the window changes size) keeps them hidden too
+    observed!([{ contentRect: { width: 700, height: 315 } } as ResizeObserverEntry], {} as ResizeObserver);
+    expect(hiddenMarbles(last())).toEqual(held);
+  });
+
   it('[REQ-EDT-09] the race does not draw the cannon paths', async () => {
     await mountRace([force('cannon', 80, 5.5, 0, 'c')]);
     const draw = vi.spyOn(Renderer.prototype, 'draw');
@@ -451,6 +477,69 @@ describe('the race screen and the video recording', () => {
     expect(recorders[0].state).toBe('recording');
     for (let n = 6; n <= 8 && recorders[0].state === 'recording'; n++) runAll(later + n * STEP);
     expect(recorders[0].state).toBe('inactive');
+  });
+
+  it('[REQ-RAC-13] turning back to landscape does not copy the race canvas into the video while it is still portrait-shaped', async () => {
+    const copied: Array<{ width: number; height: number }> = [];
+    vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => {
+      const { width, height } = source as HTMLCanvasElement;
+      copied.push({ width, height });
+    });
+    const { recorders, orientation, canvas } = await mountRecorded();
+    for (let n = 0; n <= 3; n++) runAll(at(n));
+    expect(copied.length).toBeGreaterThan(0);
+    expect(copied.every((c) => c.width === 800 && c.height === 360)).toBe(true); // landscape pictures only so far
+
+    orientation.turn(true);
+    observed!([{ contentRect: { width: 360, height: 800 } } as ResizeObserverEntry], {} as ResizeObserver); // resized under the overlay
+    expect(canvas).toMatchObject({ width: 360, height: 800 });
+    const before = copied.length;
+    orientation.turn(false); // the recording resumes before the ResizeObserver has put the canvas right
+    expect(recorders[0].state).toBe('recording');
+    for (let n = 10; n <= 12; n++) runAll(at(n));
+    expect(copied).toHaveLength(before); // the portrait-shaped canvas is not copied
+    expect(frames.size).toBe(2); // and the recorder keeps asking for frames: it only skips them
+
+    observed!([{ contentRect: { width: 800, height: 360 } } as ResizeObserverEntry], {} as ResizeObserver); // landscape again
+    runAll(at(13));
+    expect(copied.length).toBeGreaterThan(before);
+    expect(copied.every((c) => c.width === 800 && c.height === 360)).toBe(true); // not one portrait picture in the video
+  });
+
+  it('[REQ-RAC-13] a frame that comes while the phone is already upright (before the change reaches us) is not copied either', async () => {
+    const copied: unknown[] = [];
+    vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => void copied.push(source));
+    const { orientation } = await mountRecorded();
+    for (let n = 0; n <= 2; n++) runAll(at(n));
+    const before = copied.length;
+    expect(before).toBeGreaterThan(0);
+    orientation.query.matches = true; // the query changes before the change event arrives
+    runAll(at(3));
+    expect(copied).toHaveLength(before);
+  });
+
+  it('[REQ-RAC-13] the video only takes pictures of about its own shape: a small difference is fine, a window of another shape is not', async () => {
+    const copied: unknown[] = [];
+    vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => void copied.push(source));
+    await mountRecorded(); // the video is 1600 x 720 (800 x 360 on the screen)
+    runAll(T0);
+    const resize = (width: number, height: number): void =>
+      observed!([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
+    let n = 1;
+    const copiedAfterFrame = (): number => {
+      runAll(at(n++));
+      return copied.length;
+    };
+
+    resize(810, 360); // 1% wider: the same shape for the video
+    const same = copied.length;
+    expect(copiedAfterFrame()).toBeGreaterThan(same);
+    resize(800, 560); // 800 x 560 is a different shape: skipped
+    const stretched = copied.length;
+    expect(copiedAfterFrame()).toBe(stretched);
+    expect(copiedAfterFrame()).toBe(stretched);
+    resize(800, 360); // back to the shape of the video
+    expect(copiedAfterFrame()).toBeGreaterThan(stretched);
   });
 
   it('[REQ-RAC-13] a page that is hidden pauses the recording, and showing it resumes it', async () => {

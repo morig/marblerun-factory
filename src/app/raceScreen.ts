@@ -1,11 +1,11 @@
-import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RECORD_TAIL_SECONDS, RESULT_DELAY_SECONDS, START_POS } from '../config';
+import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RECORD_TAIL_SECONDS, RESULT_DELAY_SECONDS, START_POS, VIDEO } from '../config';
 import { GestureRecognizer, type GestureIntent, type PointerSample } from '../editor/gestures';
 import { isFree } from '../model/course';
 import type { Course, Vec2 } from '../model/types';
 import { RaceCamera } from '../race/camera';
 import { countdownFrame, countdownSeconds } from '../race/countdown';
 import { interpolateMarbles, stepsForFrame, TrailBuffer } from '../race/loop';
-import { canRecord, RaceRecorder, videoFileName, videoSize } from '../race/recorder';
+import { canRecord, RaceRecorder, videoFileName, videoSize, type VideoSize } from '../race/recorder';
 import { Renderer, type MarbleDraw } from '../render/renderer';
 import { drawVideoFrame } from '../render/videoFrame';
 import { clampView, explorableBounds, type CameraView, type Viewport } from '../render/view';
@@ -17,6 +17,11 @@ import { setDebug } from './debug';
 import { showResult, type ResultVideo } from './resultOverlay';
 import type { AppContext, Router, Screen } from './router';
 import { saveVideo } from './saveVideo';
+
+/** レースの canvas の形（縦横比）が、動画（size）の形とほぼ同じか。違う形（縦向きのまま・大きさを変える途中）の絵は動画に写さない。 */
+function sameShape(source: { width: number; height: number }, size: VideoSize): boolean {
+  return Math.abs(source.width / source.height / (size.width / size.height) - 1) <= VIDEO.aspectTolerance;
+}
 
 /**
  * レース画面（DES-12, DES-14）。コースを読み込んだら RaceSim を作り、requestAnimationFrame ごとに固定ステップで進めて、
@@ -251,10 +256,14 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     phase = 'done';
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
+    // end() は走っているマーブルの剛体を消すので、大砲の中にいたマーブルは「ためている」ものでなくなる。先に読んでおく
+    const heldMarbles = live.held().marbles;
     const entries = live.end();
-    // 結果の下に残る絵: 各マーブルが止まった場所。これ以上は進めない
+    // 結果の下に残る絵: 各マーブルが止まった場所。これ以上は進めない。大砲の中にいたマーブルは、走っているときと同じく描かない
+    // （描くと筒の中心にぽつんと出る。ためている自由部品は、end() のあとも大砲の中なので、そのまま描かれない）
     prev = curr = live.marbles();
     drawn = interpolateMarbles(prev, curr, 1);
+    for (const index of heldMarbles) if (drawn[index]) drawn[index].hidden = true;
     draw();
     if (endButton) endButton.hidden = true;
     resultEntries = entries;
@@ -281,7 +290,10 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const made = new RaceRecorder({
       size: videoSize(vp),
       paint: (c, size) => {
-        if (canvas !== null) drawVideoFrame(c, canvas, size, { finished: finishedColors, result: resultEntries });
+        // 縦向きの間と、canvas の形が動画と合っていない間は、新しい絵を写さない（横に戻った直後は、記録の再開が
+        // ResizeObserver による canvas の大きさ直しより先に来て、縦長の絵を写してしまう）。動画は前の絵のまま続く
+        if (canvas === null || inPortrait() || !sameShape(canvas, size)) return;
+        drawVideoFrame(c, canvas, size, { finished: finishedColors, result: resultEntries });
       },
       audio: ctx.sound.recordingStream(),
     });

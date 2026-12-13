@@ -128,11 +128,12 @@ export const SOUND = {
  * COUNTDOWN: 数字は digits 個を digitSeconds ずつ。各数字は最初の popSeconds で拡大率が startScale → peakScale へ大きくなり（透明度 1）、
  * 残りで peakScale → endScale へ縮みながら透明度 1 → 0 へ消える。sizeRatio は、数字の大きさ（表示の高さに対する割合。拡大率 1 のとき）。
  * RECORD_TAIL_SECONDS: 結果を出してから記録を止めるまでの秒数。
- * VIDEO: 動画の高さ（px。横は画面の縦横比）、毎秒のフレーム数、ビットレート（bps）、データを受け取る間隔（ms）。
+ * VIDEO: 動画の高さ（px。横は画面の縦横比）、毎秒のフレーム数、ビットレート（bps）、データを受け取る間隔（ms）、
+ * レースの canvas の縦横比が動画の縦横比からずれていてよい割合（これを超えた形の絵は動画に写さない。偶数への丸めや dpr の丸めのずれは十分に収まる）。
  */
 export const COUNTDOWN = { digits: 3, digitSeconds: 1, popSeconds: 0.15, startScale: 0.3, peakScale: 1.25, endScale: 0.8, sizeRatio: 0.5 } as const;
 export const RECORD_TAIL_SECONDS = 2;
-export const VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000 } as const;
+export const VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000, aspectTolerance: 0.05 } as const;
 /** 動画の形式の候補。この順に MediaRecorder.isTypeSupported で選ぶ（mp4 を優先）。 */
 export const VIDEO_TYPES: readonly string[] = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
