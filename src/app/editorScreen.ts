@@ -96,16 +96,22 @@ function columnButton(className: string, label: string, icon: string, showLabel:
 
 /**
  * 「● どうが」（DES-12, REQ-RAC-12）。押すたびに動画記録の ON/OFF が切り替わり、端末に覚える。
- * ON は赤い ●（class is-on）、OFF は灰色の ○。状態は aria-pressed でも伝える。
+ * ON は赤い ●（class is-on）と「とる」、OFF は灰色の ○ と「とらない」（「どうが」の下の文字）。状態は aria-pressed でも伝える
+ * （名前は「どうが」のまま）。
  */
 function videoToggle(): HTMLButtonElement {
   const b = columnButton('btn editor-btn editor-video', COPY.video, '○', true);
   b.dataset.testid = 'video-toggle';
   const icon = b.querySelector('.editor-btn-icon') as HTMLElement;
+  const state = document.createElement('span');
+  state.className = 'editor-btn-label editor-video-state';
+  state.setAttribute('aria-hidden', 'true'); // 読み上げは aria-pressed が伝える
+  b.append(state);
   const show = (on: boolean): void => {
     b.setAttribute('aria-pressed', String(on));
     b.classList.toggle('is-on', on);
     icon.textContent = on ? '●' : '○';
+    state.textContent = on ? COPY.videoOn : COPY.videoOff;
   };
   let on = loadRecordVideo();
   show(on);

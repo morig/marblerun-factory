@@ -107,7 +107,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
   }
 
   function startView(viewport: Viewport): CameraView {
-    return clampView({ cx: startAt.x, cy: startAt.y, zoom: 1 }, viewport, bounds, RACE_ZOOM);
+    return clampView({ cx: startAt.x, cy: startAt.y, zoom: RACE_ZOOM[1] }, viewport, bounds, RACE_ZOOM);
   }
 
   /** 画面の大きさが決まった・変わった。カメラは大きさごと作り直し、今の表示を引き継ぐ。 */

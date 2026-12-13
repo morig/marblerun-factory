@@ -24,6 +24,14 @@ const domino = { id: 'domino', kind: 'shape', shape: 'rect', mobility: 'free', x
 const quickCourse: CourseSpec = { goal: { y: 6, w: 9 } };
 /** A 9u floor 2u under the start catches the marbles, and the goal is far away: nobody finishes. */
 const stuckCourse: CourseSpec = { goal: { y: 30, w: 3 }, parts: [floor] };
+/**
+ * The same, with a block far to the right. The race shows 2 screens at its closest, wider than the small course around the start,
+ * so without it there would be nowhere to pan sideways; the block makes the course wide enough to drag around in.
+ */
+const wideStuckCourse: CourseSpec = {
+  goal: { y: 30, w: 3 },
+  parts: [floor, { id: 'far', kind: 'shape', shape: 'rect', mobility: 'fixed', x: 140, y: 5, w: 1, h: 1, angle: 0, nails: [] }],
+};
 /** The same, with a tilted domino standing on the floor, which falls over during the race. */
 const dominoCourse: CourseSpec = { goal: { y: 30, w: 3 }, parts: [floor, domino] };
 
@@ -208,7 +216,7 @@ test('[REQ-GEN-01] tapping a part during the race does nothing to the course', a
 });
 
 test('[REQ-RAC-04] dragging during the race switches the camera to manual', async ({ page }) => {
-  await openRace(page, stuckCourse);
+  await openRace(page, wideStuckCourse);
   await expect.poll(() => cameraMode(page)).toBe('auto');
   const before = await page.evaluate(() => (window.__mr as unknown as Mr).raceCamera.view);
   const box = (await page.locator('canvas').boundingBox())!;

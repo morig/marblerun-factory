@@ -112,6 +112,23 @@ describe('the video switch on the editor screen', () => {
     expect(localStorage.getItem(RECORD_VIDEO_KEY)).toBe('0');
   });
 
+  it('[REQ-RAC-12] besides the ○/● the switch says とる or とらない in words, under どうが', async () => {
+    stubRecording();
+    await mountEditor();
+    const state = (): string | null | undefined => videoToggle()!.querySelector('.editor-video-state')?.textContent;
+    const label = videoToggle()!.querySelector('.editor-btn-label')!;
+    expect(label.textContent).toBe('どうが');
+    expect(videoToggle()!.querySelector('.editor-video-state')).not.toBeNull();
+    expect(label.nextElementSibling).toBe(videoToggle()!.querySelector('.editor-video-state'));
+    expect(state()).toBe('とらない');
+    videoToggle()!.click();
+    expect(state()).toBe('とる');
+    videoToggle()!.click();
+    expect(state()).toBe('とらない');
+    // the button's name stays どうが; on/off is told by aria-pressed, not by a changing name
+    expect(videoToggle()!.getAttribute('aria-label')).toBe(COPY.video);
+  });
+
   it('[REQ-RAC-12] there is no video switch where recording is not possible', async () => {
     await mountEditor(); // jsdom has no MediaRecorder
     expect(videoToggle()).toBeNull();

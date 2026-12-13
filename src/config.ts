@@ -61,7 +61,8 @@ export const GHOST_ALPHA = 0.35;
 export const UNDO_LIMIT = 50;
 export const AUTOSAVE_DELAY_MS = 500;
 export const CAMERA_PADDING = 1.5;
-export const RACE_ZOOM = [0.5, 1.0] as const;
+/** レースの zoom の範囲 [いちばん引き, いちばん寄り]。改訂3 で縦横 2 倍の広さを映すよう、[0.5, 1.0] から半分にした（寄りで縦 18u）。 */
+export const RACE_ZOOM = [0.25, 0.5] as const;
 export const EDITOR_ZOOM = [0.25, 2.0] as const;
 export const GOAL_HOLD_SECONDS = 2;
 export const MANUAL_CAMERA_TIMEOUT = 3;

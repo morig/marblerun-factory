@@ -19,9 +19,19 @@ const f = (marbles: CameraFrame['marbles'], firstFinishSeen = false): CameraFram
   goal: { x: 80, y: 170 },
   firstFinishSeen,
 });
-const mk = () => new RaceCamera(vp, B, { cx: 80, cy: 8, zoom: 1 });
+/** A legal starting view: the closest zoom, at the top of the world. */
+const START = { cx: 80, cy: 9, zoom: RACE_ZOOM[1] };
+const mk = () => new RaceCamera(vp, B, START);
 
 describe('RaceCamera', () => {
+  it('[REQ-RAC-02] the race shows twice the width and height it used to: 2 to 4 screens tall (zoom 0.5 down to 0.25)', () => {
+    expect(RACE_ZOOM).toEqual([0.25, 0.5]);
+    expect(visibleSize(vp, RACE_ZOOM[1]).h).toBeCloseTo(18, 9); // closest: 2 screens (was 1)
+    expect(visibleSize(vp, RACE_ZOOM[0]).h).toBeCloseTo(36, 9); // widest: 4 screens (was 2)
+    // the race starts at the closest view
+    expect(mk().view.zoom).toBe(RACE_ZOOM[1]);
+  });
+
   it('[REQ-RAC-02] frames every active marble in both directions', () => {
     const t = mk().target(f(ms([[70, 10], [95, 20]])));
     const s = visibleSize(vp, t.zoom);
@@ -41,7 +51,7 @@ describe('RaceCamera', () => {
   it('[REQ-RAC-02] when the marbles spread too far it frames the largest cluster', () => {
     const cam = mk();
     const t = cam.target(f(ms([[80, 20], [81, 21], [82, 22], [83, 23], [84, 24], [20, 120], [21, 121], [22, 122]])));
-    expect(t.zoom).toBe(0.5);
+    expect(t.zoom).toBe(RACE_ZOOM[0]);
     expect(t.cx).toBeGreaterThan(70);
     expect(t.cy).toBeLessThan(40);
     // 同数なら先へ進んだ側
@@ -53,7 +63,7 @@ describe('RaceCamera', () => {
   it('[REQ-RAC-02] with no active marble the target is the current view', () => {
     const cam = mk();
     const t = cam.target(f(ms([[80, 40]], false)));
-    expect(t).toEqual({ cx: 80, cy: 8, zoom: 1 });
+    expect(t).toEqual(START);
   });
 
   it('[REQ-RAC-02] a cluster that fits the minimum-zoom window is framed whole, not cut at the marble-centred window', () => {
@@ -67,19 +77,19 @@ describe('RaceCamera', () => {
         expect(y).toBeLessThanOrEqual(t.cy + s.h / 2);
       }
     };
-    // 縦に 16u 離れた 2 個: 余白つきでは zoom 0.5 に入らないが、窓（縦 18u）には両方入る
-    const pair: [number, number][] = [[80, 60], [80, 76]];
+    // 縦に 34u 離れた 2 個: 余白つきでは最も引いた zoom にも入らないが、窓（縦 36u）には両方入る
+    const pair: [number, number][] = [[80, 60], [80, 94]];
     const tp = cam.target(f(ms(pair)));
     expect(tp.zoom).toBe(RACE_ZOOM[0]);
     inView(tp, pair);
-    // 横に 36u 離れた 2 個（窓の横は約 39u）
-    const wide: [number, number][] = [[60, 60], [96, 60]];
+    // 横に 76u 離れた 2 個（窓の横は約 78u）
+    const wide: [number, number][] = [[40, 60], [116, 60]];
     const tw = cam.target(f(ms(wide)));
     expect(tw.zoom).toBe(RACE_ZOOM[0]);
     inView(tw, wide);
-    // 17u に散らばった 4 個と、遠くの 1 個
-    const four: [number, number][] = [[80, 60], [80, 66], [80, 72], [80, 77]];
-    const t4 = cam.target(f(ms([...four, [80, 150]])));
+    // 34u に散らばった 4 個と、遠くの 1 個
+    const four: [number, number][] = [[80, 60], [80, 72], [80, 84], [80, 94]];
+    const t4 = cam.target(f(ms([...four, [80, 170]])));
     expect(t4.zoom).toBe(RACE_ZOOM[0]);
     inView(t4, four);
     expect(t4.cy).toBeLessThan(100);
@@ -88,9 +98,10 @@ describe('RaceCamera', () => {
   it('[REQ-RAC-02] the target does not lurch when the spread passes the minimum-zoom limit', () => {
     const cam = mk();
     const vertical = (spread: number) => cam.target(f(ms([[80, 60], [80, 60 + spread]])));
-    expect(Math.abs(vertical(15.1).cy - vertical(14.9).cy)).toBeLessThan(0.5);
-    const horizontal = (spread: number) => cam.target(f(ms([[60, 60], [60 + spread, 60]])));
-    expect(Math.abs(horizontal(36.1).cx - horizontal(35.9).cx)).toBeLessThan(0.5);
+    // 余白（両側 1.5u）つきで最も引いた窓（縦 36u・横約 77.9u）に入らなくなる境目の前後
+    expect(Math.abs(vertical(33.1).cy - vertical(32.9).cy)).toBeLessThan(0.5);
+    const horizontal = (spread: number) => cam.target(f(ms([[40, 60], [40 + spread, 60]])));
+    expect(Math.abs(horizontal(75.0).cx - horizontal(74.8).cx)).toBeLessThan(0.5);
   });
 
   it('[REQ-RAC-11] the camera looks ahead in the direction the marbles move', () => {
@@ -171,8 +182,8 @@ describe('RaceCamera', () => {
   });
 
   it('[REQ-RAC-04] manual pan moves the content with the finger and stays inside the bounds', () => {
-    const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: 1 });
-    const s = baseScale(vp);
+    const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: RACE_ZOOM[1] });
+    const s = baseScale(vp) * RACE_ZOOM[1];
     cam.manualPan(s * 2, -s * 3); // 指を右へ 2u、上へ 3u → 中身が追従 → 中心は左へ 2u、下へ 3u
     expect(cam.view.cx).toBeCloseTo(78, 6);
     expect(cam.view.cy).toBeCloseTo(93, 6);
@@ -183,12 +194,12 @@ describe('RaceCamera', () => {
   });
 
   it('[REQ-RAC-04] manual pinch zooms around the pinch point and stays within the race zoom', () => {
-    const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: 1 });
+    const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: RACE_ZOOM[1] });
     const center = { x: 600, y: 100 };
     const before = screenToWorld(center, cam.view, vp);
     cam.manualPinch(0.7, center);
     expect(cam.mode).toBe('manual');
-    expect(cam.view.zoom).toBeCloseTo(0.7, 6);
+    expect(cam.view.zoom).toBeCloseTo(RACE_ZOOM[1] * 0.7, 6);
     const after = screenToWorld(center, cam.view, vp);
     expect(after.x).toBeCloseTo(before.x, 6);
     expect(after.y).toBeCloseTo(before.y, 6);
@@ -204,7 +215,7 @@ describe('RaceCamera', () => {
     const t = cam.target(f(ms([[100, 60]])));
     expect(v.cx).toBeGreaterThan(80);
     expect(v.cx).toBeLessThan(t.cx);
-    expect(v.cy).toBeGreaterThan(8);
+    expect(v.cy).toBeGreaterThan(START.cy);
     expect(v.cy).toBeLessThan(t.cy);
   });
 
@@ -222,7 +233,7 @@ describe('RaceCamera', () => {
       expect(Number.isFinite(v.cy)).toBe(true);
       expect(Number.isFinite(v.zoom)).toBe(true);
     };
-    const init = { cx: 80, cy: 8, zoom: 1 };
+    const init = START;
 
     it('[AG-04] a degenerate viewport at construction keeps the initial view, and update never makes it NaN', () => {
       for (const bad of [{ width: 0, height: 0 }, { width: 844, height: 0 }, { width: 0, height: 390 }]) {
@@ -296,7 +307,7 @@ describe('RaceCamera', () => {
 
     it('[REQ-RAC-04][AG-04] a non-finite or non-positive pinch scale is ignored', () => {
       for (const scale of [NaN, Infinity, 0, -1]) {
-        const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: 0.8 });
+        const cam = new RaceCamera(vp, B, { cx: 80, cy: 90, zoom: 0.4 });
         const before = cam.view;
         cam.manualPinch(scale, { x: 400, y: 200 });
         expect(cam.view).toEqual(before);

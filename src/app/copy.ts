@@ -24,5 +24,7 @@ export const COPY = {
   edit: 'なおす',
   rotate: 'よこに してね',
   video: 'どうが',
+  videoOn: 'とる',
+  videoOff: 'とらない',
   saveVideo: 'どうがを ほぞん',
 } as const;
