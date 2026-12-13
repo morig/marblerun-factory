@@ -27,14 +27,46 @@ function resultRow(entry: RaceResultEntry): HTMLElement {
   return row;
 }
 
+/** 記録した動画。ready は記録が終わったときの動画（捨てた・失敗したときは null）、save は端末への保存。 */
+export interface ResultVideo {
+  ready: Promise<Blob | null>;
+  save(blob: Blob): Promise<void>;
+}
+
 /**
- * レースの結果（DES-12, REQ-RAC-08）。「けっか」の下に、entries の順（ゴールした順位順 → 順位なし → 失格）で色の丸を並べ、
- * 「もういっかい」「なおす」を出す。root の上に全面で重ね、返した関数で取り除く。
+ * 「どうがを ほぞん」（DES-12, REQ-RAC-14）。動画ができるまでは薄くして押せず、できたら押せる。記録に失敗したら消す。
+ * 何回でも押せる。共有の画面（iPhone）は押した操作の中でしか開けないので、できた動画を手元に持っておき、押したらすぐ save を呼ぶ。
+ */
+function saveButton(video: ResultVideo): HTMLButtonElement {
+  let blob: Blob | null = null;
+  const b = button('btn result-btn', COPY.saveVideo, () => {
+    if (blob === null) return;
+    video.save(blob).catch((e: unknown) => console.warn('save video failed', e));
+  });
+  b.dataset.testid = 'save-video';
+  b.disabled = true;
+  void video.ready.then(
+    (ready) => {
+      if (ready === null) b.remove();
+      else {
+        blob = ready;
+        b.disabled = false;
+      }
+    },
+    () => b.remove(),
+  );
+  return b;
+}
+
+/**
+ * レースの結果（DES-12, REQ-RAC-08, REQ-RAC-14）。「けっか」の下に、entries の順（ゴールした順位順 → 順位なし → 失格）で色の丸を並べ、
+ * 「もういっかい」「なおす」、動画を記録したレースなら「どうがを ほぞん」を出す。root の上に全面で重ね、返した関数で取り除く。
  */
 export function showResult(
   root: HTMLElement,
   entries: RaceResultEntry[],
   handlers: { again(): void; edit(): void },
+  video?: ResultVideo,
 ): () => void {
   const backdrop = document.createElement('div');
   backdrop.className = 'result-backdrop';
@@ -65,6 +97,7 @@ export function showResult(
   const again = button('btn btn-primary result-btn', COPY.again, once(handlers.again));
   const edit = button('btn result-btn', COPY.edit, once(handlers.edit));
   actions.append(again, edit);
+  if (video) actions.append(saveButton(video));
 
   panel.append(title, list, actions);
   backdrop.append(panel);

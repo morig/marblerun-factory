@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COPY } from '../../src/app/copy';
 import { createRaceScreen } from '../../src/app/raceScreen';
 import type { AppContext, Router, Screen } from '../../src/app/router';
+import { saveVideo } from '../../src/app/saveVideo';
 import { CANNON_CHARGE_SECONDS, FIXED_DT } from '../../src/config';
-import type { Part } from '../../src/model/types';
+import type { Part, Vec2 } from '../../src/model/types';
 import { initPhysics } from '../../src/physics/rapier';
 import { cannonPathsFor, Renderer, type Scene } from '../../src/render/renderer';
+import * as videoFrame from '../../src/render/videoFrame';
 import { RaceSim } from '../../src/sim/raceSim';
+import { saveRecordVideo } from '../../src/storage/prefs';
 import { useRecordingCanvas } from '../helpers/canvas';
 import { course, force, free } from '../helpers/courses';
+import { stubRecording, unstubRecording } from '../helpers/recording';
+
+// Saving opens the share sheet or a download, which jsdom cannot do: the tests look at what the screen asks for.
+vi.mock('../../src/app/saveVideo', () => ({ saveVideo: vi.fn(async () => undefined) }));
 
 beforeAll(initPhysics);
 
@@ -48,20 +56,22 @@ function runFrame(now: number): void {
 /** Lets the screen's course load (an awaited repository read) finish. */
 const loaded = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function mountRace(parts: Part[] = []) {
+async function mountRace(parts: Part[] = [], goal: { at: Vec2; w?: number } = { at: { x: 80, y: 170 } }) {
   const orientation = fakeOrientation();
   vi.stubGlobal('matchMedia', () => orientation.query);
   const steps = vi.spyOn(RaceSim.prototype, 'step');
-  const c = course(parts, { width: 160, height: 180, start: { x: 80, y: 3 }, goal: { x: 80, y: 170 } });
+  const c = course(parts, {
+    width: 160, height: 180, start: { x: 80, y: 3 }, goal: goal.at, ...(goal.w ? { goalSize: { w: goal.w, h: 0.6 } } : {}),
+  });
   const ctx = {
     repo: { get: async () => c },
-    sound: { unlock: vi.fn(), hit: vi.fn(), chime: vi.fn(), fanfare: vi.fn() },
+    sound: { unlock: vi.fn(), hit: vi.fn(), chime: vi.fn(), fanfare: vi.fn(), recordingStream: vi.fn(() => null) },
   } as unknown as AppContext;
   const router = { go: vi.fn() } as unknown as Router;
   screen = createRaceScreen(ctx, router, c.id);
   screen.mount(document.body);
   await loaded();
-  return { orientation, steps, canvas: document.querySelector('canvas')! };
+  return { ctx, router, orientation, steps, canvas: document.querySelector('canvas')! };
 }
 
 beforeEach(() => {
@@ -91,6 +101,10 @@ afterEach(() => {
   screen = null;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  unstubRecording();
+  vi.mocked(saveVideo).mockClear();
+  localStorage.clear();
+  delete (document as { visibilityState?: unknown }).visibilityState;
   document.body.replaceChildren();
 });
 
@@ -206,5 +220,370 @@ describe('the race screen and a cannon that is charging', () => {
     for (let i = 0; i < 5; i++) runFrame(1000 + (i * 1000) / 60);
     expect(draw.mock.calls.length).toBeGreaterThan(0);
     expect(draw.mock.calls.every(([scene]) => !scene.cannonPaths && cannonPathsFor(scene).length === 0)).toBe(true);
+  });
+});
+
+describe('the race screen and the video recording', () => {
+  /** What the screen asks of the world for each frame: every pending frame callback runs, at the same page time, as in a browser. */
+  function runAll(now: number): void {
+    for (const id of [...frames.keys()]) {
+      const cb = frames.get(id);
+      if (!cb) continue;
+      frames.delete(id);
+      cb(now);
+    }
+  }
+
+  /** Frames 250 ms apart (the most the race counts in one frame), which add up exactly in floating point. */
+  const STEP = 250;
+  const T0 = 1000;
+  const at = (frame: number): number => T0 + frame * STEP;
+  const COUNTDOWN_FRAMES = 12; // 3 seconds of 250 ms
+
+  /** The goal sits 3u under the start, 9u wide: all eight marbles fall into it and the race is over within a few seconds. */
+  const quick = { at: { x: 80, y: 6 }, w: 9 };
+
+  const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=result-row]')];
+  const buttonNamed = (name: string): HTMLButtonElement =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
+  const saveButton = (): HTMLButtonElement | null => document.querySelector('[data-testid=save-video]');
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Runs frames until the result is up. Returns the number of the frame it appeared in. */
+  function runUntilResult(first = 0): number {
+    let n = first;
+    for (; rows().length === 0; n++) {
+      runAll(at(n));
+      if (n > first + 600) throw new Error('the result never came');
+    }
+    return n - 1;
+  }
+
+  /** Starts a recorded race: the switch on, the browser able to record. */
+  async function mountRecorded(parts: Part[] = [], goal?: { at: Vec2; w?: number }, options: { startFails?: boolean } = {}) {
+    saveRecordVideo(true);
+    const stubs = stubRecording(options);
+    const mounted = await mountRace(parts, goal);
+    return { ...mounted, ...stubs };
+  }
+
+  it('[REQ-RAC-12] with the switch on, the race counts down 3 seconds before the marbles move', async () => {
+    const { steps } = await mountRecorded();
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    const shown = () => draw.mock.calls.map(([scene, view]) => ({ scene, view }));
+
+    // 3, 2, 1 at one second each; the first frame carries no time
+    const digits: Array<number | null> = [];
+    for (let n = 0; n <= COUNTDOWN_FRAMES; n++) {
+      runAll(at(n));
+      digits.push(shown().at(-1)!.scene.countdown?.digit ?? null);
+    }
+    expect(digits).toEqual([3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, null]);
+    expect(steps).not.toHaveBeenCalled(); // the physics did not move at all
+    // the marbles and the camera stand still: every picture so far is the same view of the same marbles
+    const pictures = shown();
+    for (const { scene, view } of pictures) {
+      expect(view).toEqual(pictures[0].view);
+      expect(scene.marbles!.map((m) => [m.x, m.y])).toEqual(pictures[0].scene.marbles!.map((m) => [m.x, m.y]));
+    }
+
+    // the race starts with the next frame, and the three seconds are not paid back to the physics: 20 ms is two 8.3 ms steps
+    runAll(at(COUNTDOWN_FRAMES) + 20);
+    expect(steps.mock.calls.length).toBe(Math.floor(0.02 / FIXED_DT));
+    expect(shown().at(-1)!.scene.countdown ?? null).toBeNull();
+  });
+
+  it('[REQ-RAC-12] the countdown waits while the phone is upright, like the race itself', async () => {
+    const { steps, orientation } = await mountRecorded();
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    for (let n = 0; n <= 4; n++) runAll(at(n)); // one second in: the 2 is about to show
+    orientation.turn(true);
+    expect(frames.size).toBe(0);
+    orientation.turn(false);
+    runAll(at(100)); // a long time later by the page clock: no time is made up for
+    expect(draw.mock.calls.at(-1)![0].countdown?.digit).toBe(2);
+    for (let n = 1; n < 8; n++) runAll(at(100 + n)); // 1.75 seconds more: still counting down
+    expect(draw.mock.calls.at(-1)![0].countdown?.digit).toBe(1);
+    expect(steps).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-RAC-12] with the switch off, the race starts at once with no recording', async () => {
+    const stubs = stubRecording(); // the browser could record, but the switch is off
+    const { steps, ctx } = await mountRace();
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    runAll(T0);
+    runAll(T0 + 1000 / 60);
+    expect(steps.mock.calls.length).toBeGreaterThan(0);
+    expect(draw.mock.calls.every(([scene]) => !scene.countdown)).toBe(true);
+    expect(stubs.recorders).toHaveLength(0);
+    expect(ctx.sound.recordingStream).not.toHaveBeenCalled();
+    expect(frames.size).toBe(1); // only the race's own frame loop
+  });
+
+  it('[REQ-RAC-12] with the switch on in a browser that cannot record, the race starts at once too', async () => {
+    saveRecordVideo(true);
+    const { steps } = await mountRace(); // no MediaRecorder in jsdom
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    runAll(T0);
+    runAll(T0 + 1000 / 60);
+    expect(steps.mock.calls.length).toBeGreaterThan(0);
+    expect(draw.mock.calls.every(([scene]) => !scene.countdown)).toBe(true);
+    expect(frames.size).toBe(1);
+  });
+
+  it('[REQ-RAC-13] recording starts with the countdown and stops 2 seconds after the result appears', async () => {
+    const { recorders, ctx } = await mountRecorded([], quick);
+    runAll(T0);
+    expect(recorders).toHaveLength(1);
+    expect(recorders[0].state).toBe('recording'); // it started with the countdown
+    expect(recorders[0].options).toEqual({ mimeType: expect.stringContaining('video/mp4'), videoBitsPerSecond: 4_000_000 });
+    expect(ctx.sound.recordingStream).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(2); // the race's frames, and the recorder's own
+
+    for (let n = 1; n <= COUNTDOWN_FRAMES + 2; n++) runAll(at(n));
+    expect(recorders[0].state).toBe('recording'); // through the countdown and into the race
+    const isOver = vi.spyOn(RaceSim.prototype, 'isOver');
+    let over = -1;
+    let result = COUNTDOWN_FRAMES + 3;
+    for (; rows().length === 0; result++) {
+      runAll(at(result));
+      if (over < 0 && isOver.mock.results.at(-1)?.value === true) over = result; // the frame in which the last marble was done
+      if (result > 600) throw new Error('the result never came');
+    }
+    result--;
+    expect(rows()).toHaveLength(8); // all eight finished
+    expect(over).toBeGreaterThan(COUNTDOWN_FRAMES);
+    expect(result - over).toBe(5); // and the result came 1.5 seconds (six frames of 0.25) after the last one, as without a recording
+    expect(recorders[0].state).toBe('recording');
+
+    // the tail: the recording runs on for 2 seconds of frames after the result (the frame that showed it counts or not, depending on the order)
+    for (let n = 1; n <= 6; n++) {
+      runAll(at(result + n));
+      expect(recorders[0].state).toBe('recording');
+    }
+    for (let n = 7; n <= 9 && recorders[0].state === 'recording'; n++) runAll(at(result + n));
+    expect(recorders[0].state).toBe('inactive');
+    expect(recorders[0].calls.stop).toBe(1);
+    expect(frames.size).toBe(0); // nothing left running
+    expect(recorders[0].calls.pause).toBe(0);
+  });
+
+  it('[REQ-RAC-13] おわり shows the result at once and the recording stops 2 seconds later', async () => {
+    const { recorders } = await mountRecorded();
+    for (let n = 0; n <= COUNTDOWN_FRAMES + 4; n++) runAll(at(n));
+    let n = COUNTDOWN_FRAMES + 5;
+    buttonNamed(COPY.end).click();
+    expect(rows()).toHaveLength(8);
+    expect(document.querySelectorAll('[data-status=unranked]')).toHaveLength(8);
+    expect(recorders[0].state).toBe('recording');
+    for (; n < COUNTDOWN_FRAMES + 5 + 7; n++) {
+      runAll(at(n));
+      expect(recorders[0].state).toBe('recording');
+    }
+    runAll(at(n));
+    runAll(at(n + 1));
+    expect(recorders[0].state).toBe('inactive');
+  });
+
+  it('[REQ-RAC-13] おわり during the countdown just finishes the race, with everyone unranked', async () => {
+    const { recorders, steps } = await mountRecorded();
+    for (let n = 0; n <= 4; n++) runAll(at(n));
+    buttonNamed(COPY.end).click();
+    expect(steps).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(8);
+    expect(document.querySelectorAll('[data-status=unranked]')).toHaveLength(8);
+    expect(frames.size).toBe(1); // the race's frame loop is gone; the recorder runs out its 2 seconds
+    for (let n = 5; n < 14; n++) runAll(at(n));
+    expect(recorders[0].state).toBe('inactive');
+  });
+
+  it('[REQ-RAC-13] the video shows the race canvas, the colours in finish order, and the result once it is up', async () => {
+    const seen: Array<{ source: unknown; size: { width: number; height: number }; finished: string[]; result: string[] | null }> = [];
+    vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source, size, overlay) => {
+      seen.push({ source, size, finished: [...overlay.finished], result: overlay.result && overlay.result.map((e) => e.color) });
+    });
+    const { canvas } = await mountRecorded([], quick);
+    runAll(T0);
+    runAll(at(1));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen[0].source).toBe(canvas);
+    expect(seen[0].size).toEqual({ width: 1600, height: 720 }); // the screen's 800 x 360, at 720 high
+    expect(seen[0]).toMatchObject({ finished: [], result: null });
+
+    const result = runUntilResult(2);
+    const dots = [...document.querySelectorAll<HTMLElement>('[data-testid=finish-dot]')].map((d) => d.dataset.color);
+    const colors = rows().map((r) => r.dataset.color);
+    expect(dots).toHaveLength(8);
+    expect(colors).toEqual(dots);
+    runAll(at(result + 1));
+    const last = seen.at(-1)!;
+    expect(last.finished).toEqual(dots); // in the order they finished
+    expect(last.result).toEqual(colors); // and the result, in the order of the result screen
+  });
+
+  it('[REQ-RAC-13] turning the phone upright pauses the recording, and turning back resumes it', async () => {
+    const { recorders, orientation } = await mountRecorded();
+    for (let n = 0; n <= 3; n++) runAll(at(n));
+    expect(recorders[0].state).toBe('recording');
+    orientation.turn(true);
+    expect(recorders[0].state).toBe('paused');
+    expect(frames.size).toBe(0); // neither the race nor the recorder asks for frames
+    orientation.turn(false);
+    expect(recorders[0].state).toBe('recording');
+    expect(recorders[0].calls).toMatchObject({ start: 1, pause: 1, resume: 1 });
+    expect(frames.size).toBe(2);
+  });
+
+  it('[REQ-RAC-13] the 2 seconds after the result are counted only while the phone lies on its side', async () => {
+    const { recorders, orientation } = await mountRecorded();
+    for (let n = 0; n <= 2; n++) runAll(at(n));
+    buttonNamed(COPY.end).click();
+    runAll(at(3));
+    runAll(at(4)); // half a second of the tail
+    orientation.turn(true);
+    expect(recorders[0].state).toBe('paused');
+    orientation.turn(false);
+    // an hour later by the page clock: no time is made up for
+    const later = at(4) + 3_600_000;
+    runAll(later);
+    expect(recorders[0].state).toBe('recording');
+    for (let n = 1; n <= 5; n++) runAll(later + n * STEP); // 1.25 s more: 1.75 s in all
+    expect(recorders[0].state).toBe('recording');
+    for (let n = 6; n <= 8 && recorders[0].state === 'recording'; n++) runAll(later + n * STEP);
+    expect(recorders[0].state).toBe('inactive');
+  });
+
+  it('[REQ-RAC-13] a page that is hidden pauses the recording, and showing it resumes it', async () => {
+    const { recorders, orientation } = await mountRecorded();
+    for (let n = 0; n <= 2; n++) runAll(at(n));
+    const visibility = (state: 'hidden' | 'visible'): void => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    visibility('hidden');
+    expect(recorders[0].state).toBe('paused');
+    visibility('visible');
+    expect(recorders[0].state).toBe('recording');
+    // hidden while the phone is also upright: it stays paused until both are over
+    orientation.turn(true);
+    visibility('hidden');
+    visibility('visible');
+    expect(recorders[0].state).toBe('paused');
+    orientation.turn(false);
+    expect(recorders[0].state).toBe('recording');
+  });
+
+  it('[REQ-RAC-14] the save button waits for the video, then saves it as a file named for its type', async () => {
+    const { recorders } = await mountRecorded([], quick);
+    runAll(T0);
+    const result = runUntilResult(1);
+    expect(saveButton()!.textContent).toBe(COPY.saveVideo);
+    expect(saveButton()!.disabled).toBe(true); // still recording
+    for (let n = 1; n <= 9 && recorders[0].state === 'recording'; n++) runAll(at(result + n));
+    await flush();
+    expect(saveButton()!.disabled).toBe(false);
+
+    saveButton()!.click();
+    expect(saveVideo).toHaveBeenCalledTimes(1); // inside the press itself, with the video in hand
+    const [blob, name] = vi.mocked(saveVideo).mock.calls[0];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.size).toBeGreaterThan(0);
+    expect(name).toMatch(/^marblerun-\d{8}-\d{6}\.mp4$/);
+    saveButton()!.click();
+    expect(saveVideo).toHaveBeenCalledTimes(2); // and again, as often as it is wanted
+  });
+
+  it('[REQ-RAC-14] a recording that failed has no save button', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { recorders } = await mountRecorded([], undefined, { startFails: true });
+    runAll(T0);
+    expect(recorders).toHaveLength(1);
+    expect(warn).toHaveBeenCalled(); // the recorder says why
+    for (let n = 1; n <= COUNTDOWN_FRAMES + 1; n++) runAll(at(n)); // the race goes on without it
+    buttonNamed(COPY.end).click();
+    await flush();
+    expect(rows()).toHaveLength(8);
+    expect(saveButton()).toBeNull();
+  });
+
+  it('[REQ-RAC-14] again throws the recording away, and starts a new one with its own countdown', async () => {
+    const { recorders, ctx } = await mountRecorded([], quick);
+    runAll(T0);
+    const result = runUntilResult(1);
+    expect(recorders[0].state).toBe('recording'); // the tail has not run out yet
+    runAll(at(result + 1));
+
+    buttonNamed(COPY.again).click();
+    expect(recorders[0].state).toBe('inactive'); // thrown away, not saved
+    expect(rows()).toHaveLength(0);
+    expect(document.querySelector('[data-testid=save-video]')).toBeNull();
+    expect(ctx.sound.unlock).toHaveBeenCalled();
+    expect(document.querySelectorAll('[data-testid=finish-dot]')).toHaveLength(0);
+
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    const next = result + 2;
+    runAll(at(next));
+    expect(recorders).toHaveLength(2);
+    expect(recorders[1].state).toBe('recording');
+    expect(draw.mock.calls.at(-1)![0].countdown?.digit).toBe(3); // counting down again
+    expect(frames.size).toBe(2); // the old recorder asks for nothing
+
+    // the new race runs to its own result, and its video can be saved
+    const second = runUntilResult(next + 1);
+    for (let n = 1; n <= 9 && recorders[1].state === 'recording'; n++) runAll(at(second + n));
+    await flush();
+    expect(recorders[0].calls.stop).toBe(1);
+    expect(saveButton()!.disabled).toBe(false);
+    saveButton()!.click();
+    expect(saveVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it('[REQ-RAC-14] again after the video was finished also starts a new recording, and the video colours start over', async () => {
+    const seen: string[][] = [];
+    vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, _source, _size, overlay) => void seen.push([...overlay.finished]));
+    const { recorders } = await mountRecorded([], quick);
+    runAll(T0);
+    const result = runUntilResult(1);
+    for (let n = 1; n <= 9 && recorders[0].state === 'recording'; n++) runAll(at(result + n));
+    await flush();
+    expect(recorders[0].state).toBe('inactive'); // finished by itself
+    expect(seen.at(-1)).toHaveLength(8);
+
+    buttonNamed(COPY.again).click();
+    const next = result + 12;
+    runAll(at(next));
+    runAll(at(next + 1));
+    expect(recorders).toHaveLength(2);
+    expect(recorders[1].state).toBe('recording');
+    expect(seen.at(-1)).toEqual([]); // the first frames of the new video have no finished marbles
+  });
+
+  it('[REQ-RAC-14] なおす throws the recording away', async () => {
+    const { recorders, router } = await mountRecorded();
+    for (let n = 0; n <= 3; n++) runAll(at(n));
+    buttonNamed(COPY.end).click();
+    runAll(at(4));
+    expect(recorders[0].state).toBe('recording');
+    buttonNamed(COPY.edit).click();
+    expect(recorders[0].state).toBe('inactive');
+    expect(router.go).toHaveBeenCalledWith(expect.objectContaining({ name: 'editor' }));
+    expect(frames.size).toBe(0);
+  });
+
+  it('[REQ-RAC-14] leaving the screen throws the recording away, mid-countdown and mid-race', async () => {
+    const { recorders } = await mountRecorded();
+    for (let n = 0; n <= 3; n++) runAll(at(n));
+    screen!.unmount();
+    screen = null;
+    expect(recorders[0].state).toBe('inactive');
+    expect(frames.size).toBe(0);
+
+    const second = await mountRecorded();
+    for (let n = 0; n <= COUNTDOWN_FRAMES + 3; n++) runAll(at(n));
+    expect(second.recorders[0].state).toBe('recording');
+    screen!.unmount();
+    screen = null;
+    expect(second.recorders[0].state).toBe('inactive');
+    expect(frames.size).toBe(0);
   });
 });

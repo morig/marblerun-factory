@@ -240,10 +240,28 @@ body {
   line-height: 1.1;
 }
 
-.editor-run {
+/* 列の下寄せ（margin-top: auto）は、▶ はしらせる のすぐ上のボタンが受け持つ。「どうが」がなければ ▶ が受け持つ */
+.editor-run,
+.editor-video {
   margin-top: auto;
+}
+
+.editor-video + .editor-run {
+  margin-top: 0;
+}
+
+.editor-run {
   background: #43a047;
   color: #ffffff;
+}
+
+/* 「どうが」: OFF は灰色の ○、ON は赤い ● */
+.editor-video .editor-btn-icon {
+  color: #9e9e9e;
+}
+
+.editor-video.is-on .editor-btn-icon {
+  color: #e53935;
 }
 
 .editor-stage {

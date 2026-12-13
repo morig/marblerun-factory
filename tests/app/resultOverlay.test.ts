@@ -11,18 +11,29 @@ const entries: RaceResultEntry[] = [
   { marble: 1, color: '#1e88e5', status: 'out', rank: null },
 ];
 
-function setup(list: RaceResultEntry[] = entries) {
+function setup(list: RaceResultEntry[] = entries, video?: Parameters<typeof showResult>[3]) {
   const root = document.createElement('div');
   document.body.append(root);
   const handlers = { again: vi.fn(), edit: vi.fn() };
-  const close = showResult(root, list, handlers);
+  const close = showResult(root, list, handlers, video);
   return { root, handlers, close };
 }
+
+/** A recorded video that is not ready yet: `finish(blob)` is the moment the recorder hands it over. */
+function pendingVideo() {
+  let finish: (blob: Blob | null) => void = () => undefined;
+  const ready = new Promise<Blob | null>((resolve) => (finish = resolve));
+  const save = vi.fn(async (_blob: Blob): Promise<void> => undefined);
+  return { video: { ready, save }, finish, save };
+}
+
+const saveButton = (root: HTMLElement): HTMLButtonElement | null => root.querySelector('[data-testid=save-video]');
 
 const buttonNamed = (root: HTMLElement, name: string): HTMLButtonElement =>
   [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.body.replaceChildren();
 });
 
@@ -64,5 +75,69 @@ describe('showResult', () => {
     expect(root.querySelectorAll('[data-testid=result-row]')).toHaveLength(0);
     expect(buttonNamed(root, COPY.again)).toBeDefined();
     expect(buttonNamed(root, COPY.edit)).toBeDefined();
+  });
+});
+
+describe('showResult with a recorded video', () => {
+  it('[REQ-RAC-14] the save button waits for the video, then saves it each time it is pressed', async () => {
+    const { video, finish, save } = pendingVideo();
+    const { root, handlers } = setup(entries, video);
+    const button = saveButton(root)!;
+    expect(button.textContent).toBe(COPY.saveVideo);
+    expect(button.disabled).toBe(true); // the recording is not finished yet
+    button.click();
+    expect(save).not.toHaveBeenCalled();
+
+    const blob = new Blob(['video']);
+    finish(blob);
+    await video.ready;
+    expect(saveButton(root)).toBe(button);
+    expect(button.disabled).toBe(false);
+
+    button.click();
+    button.click();
+    button.click();
+    expect(save).toHaveBeenCalledTimes(3); // as often as it is pressed, each time inside the press itself
+    expect(save).toHaveBeenNthCalledWith(1, blob);
+    expect(save).toHaveBeenNthCalledWith(3, blob);
+    // saving is not the "only once" kind of button: もういっかい and なおす are still there and still count once
+    buttonNamed(root, COPY.again).click();
+    expect(handlers.again).toHaveBeenCalledTimes(1);
+    button.click();
+    expect(save).toHaveBeenCalledTimes(4);
+  });
+
+  it('[REQ-RAC-14] the save button goes away when there is no video', async () => {
+    const { video, finish, save } = pendingVideo();
+    const { root } = setup(entries, video);
+    expect(saveButton(root)).not.toBeNull();
+    finish(null); // the recording failed or was thrown away
+    await video.ready;
+    expect(saveButton(root)).toBeNull();
+    expect(root.textContent).not.toContain(COPY.saveVideo);
+    expect(buttonNamed(root, COPY.again)).toBeDefined(); // the rest of the result stays
+    expect(buttonNamed(root, COPY.edit)).toBeDefined();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('[REQ-RAC-14] a save that fails is told on the console and can be tried again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { video, finish, save } = pendingVideo();
+    save.mockRejectedValueOnce(new Error('disk full'));
+    const { root } = setup(entries, video);
+    finish(new Blob(['video']));
+    await video.ready;
+    saveButton(root)!.click();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    expect(saveButton(root)!.disabled).toBe(false);
+    saveButton(root)!.click();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('[REQ-RAC-14] without a video there is no save button', () => {
+    const { root } = setup();
+    expect(saveButton(root)).toBeNull();
+    expect(root.textContent).not.toContain(COPY.saveVideo);
+    expect(root.querySelectorAll('button')).toHaveLength(2); // もういっかい and なおす only
   });
 });

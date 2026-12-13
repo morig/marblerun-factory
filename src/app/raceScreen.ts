@@ -1,23 +1,29 @@
-import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RESULT_DELAY_SECONDS, START_POS } from '../config';
+import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RECORD_TAIL_SECONDS, RESULT_DELAY_SECONDS, START_POS } from '../config';
 import { GestureRecognizer, type GestureIntent, type PointerSample } from '../editor/gestures';
 import { isFree } from '../model/course';
 import type { Course, Vec2 } from '../model/types';
 import { RaceCamera } from '../race/camera';
+import { countdownFrame, countdownSeconds } from '../race/countdown';
 import { interpolateMarbles, stepsForFrame, TrailBuffer } from '../race/loop';
+import { canRecord, RaceRecorder, videoFileName, videoSize } from '../race/recorder';
 import { Renderer, type MarbleDraw } from '../render/renderer';
+import { drawVideoFrame } from '../render/videoFrame';
 import { clampView, explorableBounds, type CameraView, type Viewport } from '../render/view';
 import { mulberry32 } from '../sim/rng';
-import { RaceSim, type MarbleView, type RaceEvent } from '../sim/raceSim';
+import { RaceSim, type MarbleView, type RaceEvent, type RaceResultEntry } from '../sim/raceSim';
+import { loadRecordVideo } from '../storage/prefs';
 import { COPY } from './copy';
 import { setDebug } from './debug';
-import { showResult } from './resultOverlay';
+import { showResult, type ResultVideo } from './resultOverlay';
 import type { AppContext, Router, Screen } from './router';
+import { saveVideo } from './saveVideo';
 
 /**
  * レース画面（DES-12, DES-14）。コースを読み込んだら RaceSim を作り、requestAnimationFrame ごとに固定ステップで進めて、
  * 直前と今の状態の間を補間して描く。画面は全面の canvas に、左上の「おわり」と、上辺のゴールした順の丸。
  * 全員がゴール・失格になって RESULT_DELAY_SECONDS たつか「おわり」で結果を出す。レースはコースを書き換えない（REQ-RAC-09）。
  * 縦向き（「よこに してね」の全面表示）の間はフレームを予約せず、物理・結果の待ち時間・音がいっしょに止まる。横に戻ると時間を飛ばさずに続ける。
+ * 「どうが」が ON で記録できる端末なら、最初に 3, 2, 1 を数え（物理もカメラも動かさない）、その間から結果の 2 秒後まで動画に記録する（DES-14, DES-21）。
  * canvas への指はカメラを動かすだけで、部品には何もしない（REQ-GEN-01）。
  */
 export function createRaceScreen(ctx: AppContext, router: Router, courseId: string): Screen {
@@ -44,10 +50,20 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
   let lastTime: number | null = null;
   /** isOver になってからの経過（フレームの時間）。まだなら null。 */
   let overElapsed: number | null = null;
-  let phase: 'running' | 'done' = 'running';
+  /** countdown: 動画に記録するレースの最初の 3, 2, 1（物理は止まっている）。running: 走っている。done: 結果が出ている。 */
+  let phase: 'countdown' | 'running' | 'done' = 'running';
+  /** カウントダウンを始めてからの経過（フレームの時間）。 */
+  let countdownElapsed = 0;
   /** このレースで最初のゴールの音（ファンファーレ）をもう鳴らしたか。2 位以降はチャイム（DES-16）。 */
   let fanfared = false;
   let closeResult: (() => void) | null = null;
+
+  // 動画の記録（このレースを記録しているときだけ）
+  let recorder: RaceRecorder | null = null;
+  /** ゴールした順のマーブルの色（動画の上辺の丸）。 */
+  let finishedColors: string[] = [];
+  /** 結果が出たら、その行（動画に結果を重ねる）。まだなら null。 */
+  let resultEntries: RaceResultEntry[] | null = null;
 
   // 画面の大きさ。カメラは画面の大きさが決まってから作る（RaceCamera は大きさを後から変えられない）
   let vp: Viewport | null = null;
@@ -61,9 +77,13 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
 
   // ---- レース ----
 
-  /** 新しい種で RaceSim を作る（前のものは捨てる）。丸・残像・補間の状態も最初から。 */
+  /**
+   * 新しい種で RaceSim を作る（前のものは捨てる）。丸・残像・補間の状態も最初から。
+   * 「どうが」が ON で記録できる端末なら、カウントダウンから始める（記録はその最初のフレームで始まる）。
+   */
   function startRace(): void {
     if (course === null) return;
+    discardRecording();
     sim?.dispose();
     sim = new RaceSim(course, { rng: mulberry32(Date.now()) });
     prev = curr = sim.marbles();
@@ -72,8 +92,11 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     acc = 0;
     lastTime = null;
     overElapsed = null;
-    phase = 'running';
+    phase = loadRecordVideo() && canRecord() ? 'countdown' : 'running';
+    countdownElapsed = 0;
     fanfared = false;
+    finishedColors = [];
+    resultEntries = null;
     dots?.replaceChildren();
     setDebug('race', sim);
   }
@@ -98,7 +121,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
 
   /** 縦向きの間はフレームを予約しない。物理・結果の待ち時間・音はフレームで動くので、いっしょに止まる。 */
   function schedule(): void {
-    if (frame !== null || disposed || phase !== 'running' || camera === null || inPortrait()) return;
+    if (frame !== null || disposed || phase === 'done' || camera === null || inPortrait()) return;
     frame = requestAnimationFrame(onFrame);
   }
 
@@ -113,7 +136,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     frame = null;
     const live = sim;
     const cam = camera;
-    if (disposed || phase !== 'running' || live === null || cam === null) return;
+    if (disposed || phase === 'done' || live === null || cam === null) return;
     if (inPortrait()) {
       lastTime = null; // 変化の通知より先に来たフレーム: 進めずに止める。横に戻れば change か resize がまた予約する
       return;
@@ -121,6 +144,10 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const frameDt = lastTime === null ? 0 : Math.min(Math.max((now - lastTime) / 1000, 0), MAX_FRAME_DT);
     lastTime = now;
 
+    if (phase === 'countdown') {
+      tickCountdown(frameDt);
+      return;
+    }
     advance(live, frameDt);
     // 終わっていれば最後の状態をそのまま描く（途中で終わると prev が古いこともある）
     const alpha = live.isOver() ? 1 : Math.min(1, acc / FIXED_DT);
@@ -145,6 +172,18 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
         return;
       }
     }
+    schedule();
+  }
+
+  /**
+   * カウントダウンのフレーム: 数える時間だけを進め、物理もカメラも動かさずに数字を描く。
+   * 3 秒たったら running へ。その最後のフレームの時間は物理に渡さない（次のフレームから、時間を飛ばさずに始まる）。
+   */
+  function tickCountdown(frameDt: number): void {
+    startRecording();
+    countdownElapsed += frameDt;
+    if (countdownElapsed >= countdownSeconds()) phase = 'running';
+    draw();
     schedule();
   }
 
@@ -190,6 +229,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     dot.dataset.color = color;
     dot.style.background = color;
     dots?.append(dot);
+    finishedColors.push(color);
   }
 
   /** 今の状態を描く。 */
@@ -200,13 +240,14 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const removed = new Set(freeIds.filter((id) => !poses.has(id)));
     // 大砲がためている自由部品は描かず、ためている大砲は震わせる
     const held = sim.held();
-    renderer.draw({ course, poses, removed, hidden: held.parts, charging: held.cannons, marbles: drawn, showSpawn: false }, camera.view);
+    const countdown = phase === 'countdown' ? countdownFrame(countdownElapsed) : null;
+    renderer.draw({ course, poses, removed, hidden: held.parts, charging: held.cannons, marbles: drawn, showSpawn: false, countdown }, camera.view);
   }
 
-  /** レースを終えて結果を出す。走っているマーブルは順位なし（REQ-RAC-07, REQ-RAC-08）。 */
+  /** レースを終えて結果を出す。走っているマーブルは順位なし（REQ-RAC-07, REQ-RAC-08）。カウントダウン中なら、全員が順位なし。 */
   function finish(): void {
     const live = sim;
-    if (el === null || live === null || phase !== 'running') return;
+    if (el === null || live === null || phase === 'done') return;
     phase = 'done';
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
@@ -216,7 +257,55 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     drawn = interpolateMarbles(prev, curr, 1);
     draw();
     if (endButton) endButton.hidden = true;
-    closeResult = showResult(el, entries, { again: restart, edit: () => router.go({ name: 'editor', courseId }) });
+    resultEntries = entries;
+    recorder?.stopAfter(RECORD_TAIL_SECONDS);
+    closeResult = showResult(
+      el,
+      entries,
+      {
+        again: restart,
+        edit: () => {
+          discardRecording();
+          router.go({ name: 'editor', courseId });
+        },
+      },
+      resultVideo(),
+    );
+  }
+
+  // ---- 動画の記録（DES-21, REQ-RAC-12〜14） ----
+
+  /** 記録を始める（カウントダウンの最初のフレーム。画面の大きさが決まっているので動画の大きさも決まる）。作れなければ記録なしでレースは続ける。 */
+  function startRecording(): void {
+    if (recorder !== null || vp === null) return;
+    const made = new RaceRecorder({
+      size: videoSize(vp),
+      paint: (c, size) => {
+        if (canvas !== null) drawVideoFrame(c, canvas, size, { finished: finishedColors, result: resultEntries });
+      },
+      audio: ctx.sound.recordingStream(),
+    });
+    recorder = made;
+    made.start();
+  }
+
+  /** 記録を止めて捨てる（もういっかい・なおす・画面を離れるとき、次の記録を作る前）。記録がなければ、終わっていれば、何も起きない。 */
+  function discardRecording(): void {
+    recorder?.discard();
+    recorder = null;
+  }
+
+  /** 縦向きの間と、ページが隠れている間は記録も止める（動画に空白ができず、結果のあとの 2 秒も進まない）。 */
+  function syncRecording(): void {
+    if (inPortrait() || document.visibilityState === 'hidden') recorder?.pause();
+    else recorder?.resume();
+  }
+
+  /** 結果に渡す動画。保存の名前は、この動画を記録した形式から（次のレースが始まっても変わらない）。 */
+  function resultVideo(): ResultVideo | undefined {
+    const made = recorder;
+    if (made === null) return undefined;
+    return { ready: made.done, save: (blob) => saveVideo(blob, videoFileName(made.type, new Date())) };
   }
 
   /** もういっかい: 同じコースで、新しい種のレースを最初から。カメラもスタートの表示から。 */
@@ -224,7 +313,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     ctx.sound.unlock(); // もういっかいのタップの中。iOS は止まった音を、タップのたびに動かし直す必要がある
     closeResult?.();
     closeResult = null;
-    startRace();
+    startRace(); // 記録中なら、その記録は捨てる
     if (vp !== null) {
       camera = new RaceCamera(vp, bounds, startView(vp));
       setDebug('raceCamera', camera);
@@ -328,6 +417,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     listen<PointerEvent>(target, 'lostpointercapture', (e) => onPointer(e, 'cancel'));
     listen(window, 'blur', releasePointers);
     listen(document, 'visibilitychange', releasePointers);
+    listen(document, 'visibilitychange', syncRecording);
     orientation = window.matchMedia('(orientation: portrait)');
     listen<MediaQueryListEvent>(orientation, 'change', (e) => {
       if (e.matches) {
@@ -336,8 +426,10 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
       } else {
         schedule(); // 横に戻った: lastTime が null なので、最初のフレームは時間 0 で始まり、飛ばない
       }
+      syncRecording();
     });
 
+    setDebug('racePhase', () => phase);
     startRace();
     const observer = new ResizeObserver((entries) => {
       const box = entries.at(-1)?.contentRect;
@@ -377,6 +469,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
       for (const cleanup of cleanups.splice(0)) cleanup();
+      discardRecording();
       closeResult?.();
       closeResult = null;
       sim?.dispose();

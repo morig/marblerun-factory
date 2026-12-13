@@ -3,8 +3,10 @@ import { EditorController, markTile, type TrayItem } from '../editor/controller'
 import { EditorStore } from '../editor/store';
 import { createPart } from '../model/course';
 import type { Course } from '../model/types';
+import { canRecord } from '../race/recorder';
 import { Renderer } from '../render/renderer';
 import { COLORS, createTextures, drawPartBody } from '../render/textures';
+import { loadRecordVideo, saveRecordVideo } from '../storage/prefs';
 import { COPY } from './copy';
 import { setDebug } from './debug';
 import type { AppContext, Route, Router, Screen } from './router';
@@ -92,6 +94,29 @@ function columnButton(className: string, label: string, icon: string, showLabel:
   return b;
 }
 
+/**
+ * 「● どうが」（DES-12, REQ-RAC-12）。押すたびに動画記録の ON/OFF が切り替わり、端末に覚える。
+ * ON は赤い ●（class is-on）、OFF は灰色の ○。状態は aria-pressed でも伝える。
+ */
+function videoToggle(): HTMLButtonElement {
+  const b = columnButton('btn editor-btn editor-video', COPY.video, '○', true);
+  b.dataset.testid = 'video-toggle';
+  const icon = b.querySelector('.editor-btn-icon') as HTMLElement;
+  const show = (on: boolean): void => {
+    b.setAttribute('aria-pressed', String(on));
+    b.classList.toggle('is-on', on);
+    icon.textContent = on ? '●' : '○';
+  };
+  let on = loadRecordVideo();
+  show(on);
+  b.addEventListener('click', () => {
+    on = !on;
+    saveRecordVideo(on);
+    show(on);
+  });
+  return b;
+}
+
 function tile(item: TrayItem): HTMLButtonElement {
   const name = tileName(item);
   const b = document.createElement('button');
@@ -158,7 +183,7 @@ function buildTray(tray: HTMLElement, locked: () => boolean): void {
 }
 
 /**
- * コース作り画面（DES-12, REQ-EDT-01, REQ-EDT-02）。左の列に ＜ もどる・番号・↶ もどす・▶ はしらせる、
+ * コース作り画面（DES-12, REQ-EDT-01, REQ-EDT-02, REQ-RAC-12）。左の列に ＜ もどる・番号・↶ もどす・● どうが（記録できる端末だけ）・▶ はしらせる、
  * 中央に canvas、右の列にトレイ。コースを読み込んだら、ストア・描画器・コントローラーをつなぐ。
  * 編集は自動保存に渡し、画面を離れる前に保存待ちを書き出す。
  */
@@ -227,7 +252,9 @@ export function createEditorScreen(ctx: AppContext, router: Router, courseId: st
         ctx.sound.unlock(); // iOS は、タップの中で（await より前に）呼ばないと音を出させてくれない（DES-16）
         void leave({ name: 'race', courseId });
       });
-      left.append(back, number, undo, run);
+      left.append(back, number, undo);
+      if (canRecord()) left.append(videoToggle());
+      left.append(run);
 
       const stage = document.createElement('div');
       stage.className = 'editor-stage';
