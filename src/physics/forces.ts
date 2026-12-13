@@ -158,7 +158,7 @@ export class ForceSystem {
   private tick = 0;
 
   /**
-   * rng はレースの乱数（RaceSim が渡す）。あれば大砲の弾ごとに速さと向きを少しずらす。
+   * rng はレースの乱数（RaceSim が渡す）。あれば大砲の弾ごとに速さだけを少しずらす（向きは変えない。DES-06）。
    * なければ（エディタの下見など）毎回まったく同じに撃つ。
    */
   constructor(

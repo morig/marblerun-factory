@@ -80,6 +80,8 @@ interface Tone {
  *
  * 音がたまって割れないように、出力は 音ごとのゲイン → マスターゲイン → コンプレッサ → 出力 の 1 本にし、
  * コツン音は同時に鳴る数を絞って開始を少しずらし、チャイムはファンファーレの間や続けざまには鳴らさない。
+ * 動画に録る音（recordingStream()）は、コンプレッサの出力を MediaStreamAudioDestinationNode にももう 1 本つないで分けてとる
+ * （スピーカーへの出力はそのまま。録っている間も音の大きさは変わらない）。
  */
 export class SoundPlayer {
   private readonly makeContext: AudioContextFactory;
