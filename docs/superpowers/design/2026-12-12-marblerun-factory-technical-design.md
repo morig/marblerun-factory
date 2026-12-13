@@ -204,7 +204,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - `isOver()` になってから 1.5 秒後、または「おわり」で `end()`（REQ-RAC-07）→ 結果（REQ-RAC-08）
 - 「もういっかい」は同じコースから新しい種で RaceSim を作り直す。「なおす」は編集へ戻る。レースは元のコースを変えないので、部品は置いた位置のまま（REQ-RAC-09）
 - 動画記録（改訂2）: レースを始めるときに「どうが」が ON で `canRecord()` なら、記録つきで始める（REQ-RAC-12）。進行は countdown → running → done。countdown の 3 秒は物理を進めず、カメラはスタートの表示のまま、数字を描く（DES-15）。終わったら時間を飛ばさずに running へ。OFF なら今までどおり running から
-- 記録はカウントダウンの始まりに始め、結果を出してから 2 秒後に止める（全員がゴール・失格して 1.5 秒後の結果も、「おわり」の結果も同じ。REQ-RAC-13）。待つ 2 秒は横向きの間の時間で数え、縦向きの間と、ページが隠れている間（`visibilitychange`）は記録も止める（動画に空白ができず、待つ 2 秒も進まない）。「もういっかい」「なおす」・画面を離れたときは、記録中なら止めて捨てる
+- 記録はカウントダウンの始まりに始め、結果を出してから 2 秒後に止める（全員がゴール・失格して 1.5 秒後の結果も、「おわり」の結果も同じ。REQ-RAC-13）。記録が 10 分に達したら、そこで止まる（レースは続く。DES-21）。待つ 2 秒は横向きの間の時間で数え、縦向きの間と、ページが隠れている間（`visibilitychange`）は記録も止める（動画に空白ができず、待つ 2 秒も進まない）。「もういっかい」「なおす」・画面を離れたときは、記録中なら止めて捨てる
 
 ### DES-15 描画
 
@@ -284,7 +284,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 
 - カウントダウン（REQ-RAC-12）: `countdownFrame(経過秒)` が 3, 2, 1 の数字と拡大率・透明度を返す。数字ごとに 1 秒。最初の 0.15 秒で拡大率 0.3 → 1.25 へ素早く大きくなり（透明度 1）、残りで 1.25 → 0.8 へ縮みながら透明度 1 → 0 へ消える。3 秒で終わり（null）
 - 動画の絵（REQ-RAC-13）: 記録用の canvas（高さ 720px、横は画面の縦横比、偶数）に毎フレーム、レースの canvas を縮小して写し、上辺にゴールした順の色の丸、結果を出した後は暗い幕と結果（「けっか」と順位の色の列）を描く。カウントダウンはレースの canvas に描かれているので、そのまま映る。縦向きの間と、レースの canvas の縦横比が動画の縦横比から 5% を超えてずれている間（横に戻った直後で canvas の大きさがまだ直っていないとき・窓の大きさを変えたとき）は、新しい絵を写さない（動画は前の絵のまま続く）
-- 記録（REQ-RAC-13）: 記録用 canvas の `captureStream(30)` に音（DES-16 の `recordingStream()`）を足し、`MediaRecorder`（mp4 を優先、なければ webm。4 Mbps、1 秒ごとにデータを受け取る）で記録する。`stopAfter(秒)` は止めていない間のフレームの時間で数えて止める。`pause()` の間は絵も描かない。`discard()` は止めて捨てる。記録が終わったら、記録用 canvas の track を止めて、canvas を 0 × 0 にして手放す（iOS は大きな canvas のメモリをすぐには返さない）。記録用の `MediaRecorder` の error は、console.warn で知らせて記録を捨てる
+- 記録（REQ-RAC-13）: 記録用 canvas の `captureStream(30)` に音（DES-16 の `recordingStream()`）を足し、`MediaRecorder`（mp4 を優先、なければ webm。4 Mbps、1 秒ごとにデータを受け取る）で記録する。`stopAfter(秒)` は止めていない間のフレームの時間で数えて止める。`pause()` の間は絵も描かない。`discard()` は止めて捨てる。記録が終わったら、記録用 canvas の track を止めて、canvas を 0 × 0 にして手放す（iOS は大きな canvas のメモリをすぐには返さない）。記録用の `MediaRecorder` の error は、console.warn で知らせて記録を捨てる。記録した時間（`stopAfter` と同じく、止めていない間のフレームの時間）が `VIDEO.maxSeconds`（600 秒）に達したら、`stopAfter` を待たずにそこで止める（動画はそこまでで、結果画面から保存できる）
 - 記録できるか（`canRecord()`）: `MediaRecorder` と `HTMLCanvasElement.prototype.captureStream` があり、候補の形式のどれかが使えること
 - 保存（REQ-RAC-14）: 指で触る端末（`(pointer: coarse)`）でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。キャンセルなら何もしない（共有の画面がすでに開いていて `InvalidStateError` で断られたときも同じ）。それ以外の失敗や、PC（マウス）ではダウンロード（`<a download>`）。ファイル名は `marblerun-YYYYMMDD-HHMMSS.mp4`（または .webm）
 - 設定（REQ-RAC-12）: 「どうが」の ON/OFF を `localStorage` に覚える。読めない・書けない環境では OFF

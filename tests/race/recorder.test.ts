@@ -239,6 +239,79 @@ describe('RaceRecorder (DES-21)', () => {
     expect(warn).not.toHaveBeenCalled(); // an ordinary recording says nothing
   });
 
+  it('[REQ-RAC-13] a recording that reaches 10 minutes stops there by itself and still gives the video', async () => {
+    const warn = watchWarnings();
+    const t = setup();
+    const recorder = t.make();
+    recorder.start();
+    const fake = t.recorders[0];
+    fake.deliver('one');
+    const frames = VIDEO.maxSeconds / (STEP / 1000); // the number of 0.25 s steps in the limit
+    expect(VIDEO.maxSeconds).toBe(600);
+    for (let i = 0; i < frames; i++) t.frame(i * STEP); // the first frame adds no time: these add up to just under the limit
+    expect(fake.state).toBe('recording');
+    expect(fake.stops).toBe(0);
+
+    expect(t.frame(frames * STEP)).toBe(true); // this one brings the recorded time to 10 minutes
+    expect(t.paints).toHaveLength(frames + 1); // painted like the last frame of stopAfter
+    expect(fake.stops).toBe(1);
+    expect(fake.state).toBe('inactive');
+    expect(t.frame((frames + 1) * STEP)).toBe(false); // the loop is released: no more paints
+    expect(t.paints).toHaveLength(frames + 1);
+
+    const blob = await recorder.done;
+    expect(blob).toBeInstanceOf(Blob);
+    expect(await blob!.text()).toBe('onefinal');
+    expect(t.videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(t.canvas).toMatchObject({ width: 0, height: 0 });
+
+    // the result's own stopAfter(2 s) that comes later has nothing left to stop
+    recorder.stopAfter(2);
+    recorder.stopAfter(0);
+    expect(fake.stops).toBe(1);
+    expect(await recorder.done).toBe(blob);
+    expect(warn).not.toHaveBeenCalled(); // reaching the limit is not a failure
+  });
+
+  it('[REQ-RAC-13] just under 10 minutes the recording goes on', () => {
+    const t = setup();
+    const recorder = t.make();
+    recorder.start();
+    const frames = VIDEO.maxSeconds / (STEP / 1000);
+    for (let i = 0; i < frames; i++) t.frame(i * STEP); // 599.75 s of frame time
+    expect(t.recorders[0].state).toBe('recording');
+    expect(t.recorders[0].stops).toBe(0);
+    expect(t.paints).toHaveLength(frames);
+    expect(t.pending.size).toBe(1); // and the next frame is already asked for
+    recorder.discard();
+  });
+
+  it('[REQ-RAC-13] paused time does not count toward the 10-minute limit', async () => {
+    const t = setup();
+    const recorder = t.make();
+    recorder.start();
+    const fake = t.recorders[0];
+    const frames = 500 / (STEP / 1000); // 500 s recorded
+    for (let i = 0; i <= frames; i++) t.frame(i * STEP);
+    expect(fake.state).toBe('recording');
+
+    recorder.pause(); // the phone is turned upright, or the page is hidden
+    expect(fake.state).toBe('paused');
+    expect(t.frame(10_000_000)).toBe(false); // nothing is counted while it waits
+
+    recorder.resume();
+    let now = 3_600_000_000; // an hour later by the page clock: the first frame after resuming adds no time
+    t.frame(now);
+    expect(fake.state).toBe('recording');
+    const left = (VIDEO.maxSeconds - 500) / (STEP / 1000); // 100 s more to go
+    for (let k = 1; k < left; k++) t.frame((now += STEP));
+    expect(fake.state).toBe('recording'); // 599.75 s: not yet
+    expect(fake.stops).toBe(0);
+    t.frame((now += STEP)); // 600 s of recorded time
+    expect(fake.stops).toBe(1);
+    expect(await recorder.done).toBeInstanceOf(Blob);
+  });
+
   it('[REQ-RAC-13] the recorder does not stop before it is asked to', () => {
     const t = setup();
     const recorder = t.make();

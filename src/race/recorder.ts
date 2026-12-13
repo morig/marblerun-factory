@@ -94,6 +94,7 @@ export interface RaceRecorderOptions {
  * レースの動画の記録（DES-21, REQ-RAC-13）。記録用の canvas（size）を持ち、start() から毎フレーム paint を呼んで描き、
  * その canvas の captureStream と音を MediaRecorder で記録する。
  * 記録できる形式がない・作れなかったときも投げず、done は null で解決する（start() などは何もしない）。
+ * 記録は VIDEO.maxSeconds（10 分）で自分から止まる（止めていない間のフレームの時間で数える。動画はそこまで。done はその動画で解決する）。
  * 終わる（止まる・捨てる・記録の失敗）と、フレームの繰り返しを止め、記録用の canvas の track を止めて、その canvas を 0 × 0 にする。
  */
 export class RaceRecorder {
@@ -123,6 +124,8 @@ export class RaceRecorder {
   private lastNow: number | null = null;
   /** stopAfter の残り（秒）。止めていないフレームの時間だけ減る。 */
   private tailLeft: number | null = null;
+  /** 記録した長さ（秒）。止めていないフレームの時間だけ増える。VIDEO.maxSeconds に達したら記録を止める。 */
+  private recordedSeconds = 0;
 
   constructor(opts: RaceRecorderOptions) {
     this.env = { ...browserEnv(), ...opts.env };
@@ -207,7 +210,7 @@ export class RaceRecorder {
     this.scheduleFrame();
   }
 
-  /** 止めていない間のフレームの時間で seconds 秒たったら、記録を止める。0 以下ならすぐ止める。止まったあとは何もしない。 */
+  /** 止めていない間のフレームの時間で seconds 秒たったら、記録を止める。0 以下ならすぐ止める。止まったあと（上限で止まったあとも）は何もしない。 */
   stopAfter(seconds: number): void {
     if (this.finished || this.stopping) return;
     if (!(seconds > 0)) {
@@ -239,12 +242,17 @@ export class RaceRecorder {
     if (this.finished || this.stopping || this.paused) return;
     const seconds = this.lastNow === null ? 0 : Math.max(0, (now - this.lastNow) / 1000);
     this.lastNow = now;
+    this.recordedSeconds += seconds;
     try {
       if (this.context) this.paint(this.context, this.size);
     } catch (e) {
       // 1 フレームの描き損ないで、記録もレースも止めない。毎フレーム出さないよう、知らせるのは最初の 1 回だけ
       if (!this.paintWarned) warnFailure(e);
       this.paintWarned = true;
+    }
+    if (this.recordedSeconds >= VIDEO.maxSeconds) {
+      this.stopRecording(); // 長さの上限: stopAfter を待たずにここで止める（動画は残る。レースはそのまま続く）
+      return;
     }
     if (this.tailLeft !== null) {
       this.tailLeft -= seconds;

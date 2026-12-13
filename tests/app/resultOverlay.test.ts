@@ -139,6 +139,17 @@ describe('showResult with a recorded video', () => {
     expect(save).toHaveBeenNthCalledWith(2, blob);
   });
 
+  it('[REQ-RAC-14] a video that was finished before the result came (a recording that hit its time limit) can be saved at once', async () => {
+    const save = vi.fn(async (_blob: Blob): Promise<void> => undefined);
+    const blob = new Blob(['video']);
+    const { root } = setup(entries, { ready: Promise.resolve(blob), save });
+    await settled();
+    const button = saveButton(root)!;
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(save).toHaveBeenCalledWith(blob);
+  });
+
   it('[REQ-RAC-14] the save button goes away when there is no video', async () => {
     const { video, finish, save } = pendingVideo();
     const { root } = setup(entries, video);

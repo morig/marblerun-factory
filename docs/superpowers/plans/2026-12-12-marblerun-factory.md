@@ -1476,8 +1476,9 @@ Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテスト�
   - `LOOK.cannon` に `shake: 0.04`（震えの最大の振れ幅 u）, `shakeHz: 14`
   - `COUNTDOWN = { digits: 3, digitSeconds: 1, popSeconds: 0.15, startScale: 0.3, peakScale: 1.25, endScale: 0.8, sizeRatio: 0.5 }`
   - `RECORD_TAIL_SECONDS = 2`
+  - `VIDEO.maxSeconds = 600`（記録の上限。止めていない間のフレームの時間で数え、達したら止めて動画は残す。依頼者の決定 2026-12-13）
   - `CANNON_PATH = { seconds: 4, sampleSteps: 4, alpha: 0.25 }`
-  - `VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000 }`
+  - `VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000, aspectTolerance: 0.05, maxSeconds: 600 }`
 - 動画の形式の候補（この順に `MediaRecorder.isTypeSupported` で選ぶ）: `video/mp4;codecs=avc1.42E01E,mp4a.40.2`, `video/mp4`, `video/webm;codecs=vp9,opus`, `video/webm;codecs=vp8,opus`, `video/webm`
 - 動画のファイル名: `marblerun-YYYYMMDD-HHMMSS.<mp4|webm>`（端末の現地時刻）
 - 「どうが」の設定は `localStorage` のキー `marblerun:recordVideo` に `'1'` / `'0'`。読めない・書けない環境では OFF 扱いで、例外を投げない
