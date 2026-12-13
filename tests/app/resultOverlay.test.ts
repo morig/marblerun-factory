@@ -86,8 +86,9 @@ describe('showResult with a recorded video', () => {
     const { video, finish, save } = pendingVideo();
     const { root, handlers } = setup(entries, video);
     const button = saveButton(root)!;
-    expect(button.textContent).toBe(COPY.saveVideo);
-    expect(button.disabled).toBe(true); // the recording is not finished yet
+    // the recording is not finished yet: the button says the video is being made, and cannot be pressed
+    expect(button.textContent).toBe('どうがを じゅんびちゅう');
+    expect(button.disabled).toBe(true);
     button.click();
     expect(save).not.toHaveBeenCalled();
 
@@ -96,6 +97,7 @@ describe('showResult with a recorded video', () => {
     await video.ready;
     expect(saveButton(root)).toBe(button);
     expect(button.disabled).toBe(false);
+    expect(button.textContent).toBe(COPY.saveVideo);
 
     button.click();
     await settled();
@@ -111,6 +113,17 @@ describe('showResult with a recorded video', () => {
     expect(handlers.again).toHaveBeenCalledTimes(1);
     button.click();
     expect(save).toHaveBeenCalledTimes(4);
+  });
+
+  it('[REQ-RAC-14] when the video is ready the button keeps its width, so the shorter words do not move the buttons beside it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 240.5, height: 56 }));
+    const { video, finish } = pendingVideo();
+    const { root } = setup(entries, video);
+    expect(saveButton(root)!.style.minWidth).toBe('');
+    finish(new Blob(['video']));
+    await video.ready;
+    expect(saveButton(root)!.textContent).toBe(COPY.saveVideo);
+    expect(saveButton(root)!.style.minWidth).toBe('240.5px'); // exactly as wide as it was with どうがを じゅんびちゅう
   });
 
   it('[REQ-RAC-14] pressing save again while a save is still open does nothing; once it is over the button works again', async () => {

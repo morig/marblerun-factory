@@ -34,7 +34,8 @@ export interface ResultVideo {
 }
 
 /**
- * 「どうがを ほぞん」（DES-12, REQ-RAC-14）。動画ができるまでは薄くして押せず、できたら押せる。記録に失敗したら消す。
+ * 「どうがを ほぞん」（DES-12, REQ-RAC-14）。動画ができるまでは「どうがを じゅんびちゅう」と薄く出して押せず（結果のあとの 2 秒の記録と、
+ * 端末が動画を仕上げる時間。改訂3）、できたら「どうがを ほぞん」にして押せるようにする。記録に失敗したら消す。
  * 何回でも押せるが、保存が終わる（共有の画面が閉じる・失敗する）までの押しは無視する（素早い 2 度押しで共有の画面が重なり、
  * 2 度目が失敗してダウンロードになるのを防ぐ）。共有の画面（iPhone）は押した操作の中でしか開けないので、
  * できた動画を手元に持っておき、押したらすぐ（同じ操作の中で）save を呼ぶ。
@@ -42,7 +43,7 @@ export interface ResultVideo {
 function saveButton(video: ResultVideo): HTMLButtonElement {
   let blob: Blob | null = null;
   let saving = false;
-  const b = button('btn result-btn', COPY.saveVideo, () => {
+  const b = button('btn result-btn', COPY.preparingVideo, () => {
     if (blob === null || saving) return;
     saving = true;
     video.save(blob).then(
@@ -62,6 +63,9 @@ function saveButton(video: ResultVideo): HTMLButtonElement {
       if (ready === null) b.remove();
       else {
         blob = ready;
+        // 文字が短くなっても幅は変えない（となりの「もういっかい」「なおす」が、押そうとした指の先で動かないように）
+        b.style.minWidth = `${b.getBoundingClientRect().width}px`;
+        b.textContent = COPY.saveVideo;
         b.disabled = false;
       }
     },

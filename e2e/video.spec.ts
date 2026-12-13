@@ -103,10 +103,16 @@ test('[REQ-RAC-12][REQ-RAC-13][REQ-RAC-14] record a race: switch on, count down,
   expect(await iconColor()).toBe('rgb(229, 57, 53)');
 
   await runAndEnd(page);
-  // The recording runs on for 2 seconds after the result; until it is finished the button is there but cannot be pressed.
+  // The recording runs on for 2 seconds after the result; until it is finished the button is there but cannot be pressed,
+  // and says the video is being made.
   await expect(saveButtonOf(page)).toBeVisible();
   await expect(saveButtonOf(page)).toBeDisabled();
+  await expect(saveButtonOf(page)).toHaveText('どうがを じゅんびちゅう');
+  const againBefore = (await page.getByRole('button', { name: 'もういっかい' }).boundingBox())!;
   await expect(saveButtonOf(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(saveButtonOf(page)).toHaveText('どうがを ほぞん');
+  // the shorter words do not move the buttons: もういっかい stays under the finger
+  expect((await page.getByRole('button', { name: 'もういっかい' }).boundingBox())!).toEqual(againBefore);
   const panel = (await page.locator('.result-panel').boundingBox())!;
   expect(panel.x).toBeGreaterThanOrEqual(0);
   expect(panel.x + panel.width).toBeLessThanOrEqual(page.viewportSize()!.width);

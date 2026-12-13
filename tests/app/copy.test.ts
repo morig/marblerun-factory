@@ -21,5 +21,6 @@ describe('COPY', () => {
     expect(COPY.videoOn).toBe('とる');
     expect(COPY.videoOff).toBe('とらない');
     expect(COPY.saveVideo).toBe('どうがを ほぞん');
+    expect(COPY.preparingVideo).toBe('どうがを じゅんびちゅう');
   });
 });

@@ -566,11 +566,12 @@ describe('the race screen and the video recording', () => {
     const { recorders } = await mountRecorded([], quick);
     runAll(T0);
     const result = runUntilResult(1);
-    expect(saveButton()!.textContent).toBe(COPY.saveVideo);
+    expect(saveButton()!.textContent).toBe(COPY.preparingVideo);
     expect(saveButton()!.disabled).toBe(true); // still recording
     for (let n = 1; n <= 9 && recorders[0].state === 'recording'; n++) runAll(at(result + n));
     await flush();
     expect(saveButton()!.disabled).toBe(false);
+    expect(saveButton()!.textContent).toBe(COPY.saveVideo);
 
     saveButton()!.click();
     expect(saveVideo).toHaveBeenCalledTimes(1); // inside the press itself, with the video in hand

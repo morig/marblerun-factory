@@ -27,4 +27,5 @@ export const COPY = {
   videoOn: 'とる',
   videoOff: 'とらない',
   saveVideo: 'どうがを ほぞん',
+  preparingVideo: 'どうがを じゅんびちゅう',
 } as const;
