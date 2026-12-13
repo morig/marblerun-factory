@@ -11,7 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-12-marblerun-factory-design.md`（要件 ID の定義元）
 **Technical design:** `docs/superpowers/design/2026-12-12-marblerun-factory-technical-design.md`（DES-01〜20。各タスクの実装はここに従う）
 **改訂1（2026-12-12）:** 横向き・広いコース・スピード感。仕様書 10章。Task 8b を追加し、Task 9 以降を改訂済み
-**改訂2（2026-12-13）:** 大砲の取り込み（筒全体）とため、レースの動画記録。仕様書 10章 改訂2。Task 21〜23 を末尾に追加
+**改訂2（2026-12-13）:** 大砲の取り込み（筒全体）とため、大砲の玉の通り道、レースの動画記録。仕様書 10章 改訂2。Task 21・21b・22・23 を末尾に追加（この順に実行）
 **Manual checks:** `docs/superpowers/manual-checks.md`
 
 ## トレーサビリティの規則（全タスク共通）
@@ -1464,7 +1464,7 @@ Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテスト�
 
 ## 改訂2（2026-12-13）: 大砲のため・動画記録
 
-仕様書 10章 改訂2（REQ-PRT-07 の変更、REQ-RAC-12〜14 の追加）と、技術設計 DES-06・07・12・14・15・16 の「改訂2」の記述を実装する。DES-21（動画記録）は Task 22 が技術設計に書き足す（モジュールのファイルを作るタスクと同時に足さないと `trace --strict` が「ファイルがない」で落ちるため）。
+仕様書 10章 改訂2（REQ-PRT-07 の変更、REQ-EDT-09・REQ-RAC-12〜14 の追加）と、技術設計 DES-06・07・08・12・14・15・16 の「改訂2」の記述を実装する。DES-21（動画記録）は Task 22 が技術設計に書き足す（モジュールのファイルを作るタスクと同時に足さないと `trace --strict` が「ファイルがない」で落ちるため）。
 
 ### 改訂2の追加の制約
 
@@ -1476,6 +1476,7 @@ Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテスト�
   - `LOOK.cannon` に `shake: 0.04`（震えの最大の振れ幅 u）, `shakeHz: 14`
   - `COUNTDOWN = { digits: 3, digitSeconds: 1, popSeconds: 0.15, startScale: 0.3, peakScale: 1.25, endScale: 0.8, sizeRatio: 0.5 }`
   - `RECORD_TAIL_SECONDS = 2`
+  - `CANNON_PATH = { seconds: 4, sampleSteps: 4, alpha: 0.25 }`
   - `VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000 }`
 - 動画の形式の候補（この順に `MediaRecorder.isTypeSupported` で選ぶ）: `video/mp4;codecs=avc1.42E01E,mp4a.40.2`, `video/mp4`, `video/webm;codecs=vp9,opus`, `video/webm;codecs=vp8,opus`, `video/webm`
 - 動画のファイル名: `marblerun-YYYYMMDD-HHMMSS.<mp4|webm>`（端末の現地時刻）
@@ -1485,6 +1486,7 @@ Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテスト�
 
 - 大砲に玉が続けて入る・ためている間に別の玉が当たる: それぞれ自分が入ってから 60 ステップ後に、入った順に出る → Task 21 のテスト
 - 撃ち出した直後の玉: 取り込みの箱の外に出し、0.25 秒は同じ大砲に戻らない（無限に吸い込み続けない）→ Task 21 のテスト
+- 大砲の通り道が実際の玉とずれる: 部品のない所では、撃った玉は遅い軌跡と速い軌跡の間を通る → Task 21b の、本物の物理ワールドで撃った玉と比べるテスト
 - 動画を記録できない端末（MediaRecorder や captureStream がない、使える形式がない）: 「どうが」ボタンが出ず、今までどおりすぐ走る → Task 22 の `canRecord` テストと Task 23 の DOM テスト
 - 記録中に縦向き・「もういっかい」・「なおす」: 縦向きの間は記録と残り時間が止まり、横に戻ると続く。もういっかい・なおすでは記録を止めて捨て、もういっかいは新しく記録し直す → Task 22 の `RaceRecorder` テストと Task 23 の DOM テスト
 - 共有の画面でキャンセル: 何も起きず、もう一度「どうがを ほぞん」を押せる。共有に失敗したらダウンロードする → Task 22 の `saveVideo` テスト
@@ -1545,6 +1547,50 @@ it('[REQ-PRT-07] hidden marbles and hidden parts are not drawn', ...); // record
 - [ ] **Step 4: 通ることを確認** — Run: `npm run check` / Expected: 型・単体テスト・trace（gaps 0）すべて成功。`npx playwright test` も全て成功
 
 - [ ] **Step 5: コミット** — `git commit -m "feat(physics): take marbles in anywhere on the cannon and fire after a 0.5 s charge"`
+
+---
+
+### Task 21b: 大砲の玉の通り道（ゴースト）
+
+**Traces:** DES-08, DES-15, REQ-EDT-09
+
+**Files:**
+- Modify: `src/config.ts`, `src/sim/ghosts.ts`, `src/render/renderer.ts`, `src/editor/controller.ts`
+- Test: `tests/sim/ghosts.test.ts`, 描画のテスト（`tests/render/` の該当ファイル）
+
+**Interfaces:**
+- Consumes: `cannonMuzzlePoint(part)`（`src/physics/forces.ts`）、`CANNON_SPEED`・`CANNON_SPEED_JITTER`・`GRAVITY`・`FIXED_DT`・`MARBLE_OUT_MARGIN`、`courseBottom(course)`、Task 21 までの `Scene`
+- Produces:
+  - `cannonPath(part: ForcePart, course: Course): { slow: Vec2[]; fast: Vec2[] }`（`src/sim/ghosts.ts`。どちらも最初の点は砲口の先）
+  - `Scene.cannonPaths?: boolean`（true ならコースの大砲（`removed` のものを除き、`preview` が大砲ならそれを足す）の通り道を描く）。`cannonPathsFor(scene: Scene): { slow: Vec2[]; fast: Vec2[] }[]`（`src/render/renderer.ts` から export。描く通り道の一覧）
+  - コース作り（`controller.ts` の `draw`）は `cannonPaths: true` を渡す。レースは渡さない
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/sim/ghosts.test.ts
+it('[REQ-EDT-09] the cannon path starts at the muzzle exit and leaves along the barrel', ...);
+// slow[0] と fast[0] が cannonMuzzlePoint(part)。2 点目への向きが砲口の向き（重力の分だけ下へ曲がる以外は）
+it('[REQ-EDT-09] the slow and fast edges match a marble fired at the slowest and fastest race speeds', ...);
+// 部品のない世界で、addMarble(0, 砲口の先, 砲口方向 × CANNON_SPEED × (1 ∓ CANNON_SPEED_JITTER)) を CANNON_PATH.sampleSteps ずつ進め、
+// 各点が slow / fast の同じ番号の点と 1e-3 以内で一致する（壁・落下の線に届く前の区間）
+it('[REQ-EDT-09] a level cannon\'s fast edge lands farther than its slow edge', ...);
+it('[REQ-EDT-09] the path passes through parts and stops at the walls, the fall line, or after CANNON_PATH.seconds', ...);
+// 軌跡の上に固定の板を置いても点は変わらない / 最後の点で x ≤ 0 か x ≥ 幅、または y > courseBottom + MARBLE_OUT_MARGIN、または点の数が seconds / FIXED_DT / sampleSteps + 1 以下
+
+// 描画のテスト
+it('[REQ-EDT-09] the editor shows one band per cannon and follows a dragged cannon', ...);
+// cannonPathsFor: 大砲 2 つ → 2 本。removed に入れた大砲は外れ、preview の大砲の砲口から始まる 1 本が入る。cannonPaths が false なら 0 本
+it('[REQ-EDT-09] a band is drawn as a filled strip between its edges', ...); // recordingContext で、cannonPaths: true のとき fill と stroke の呼び出しが増える
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/sim/ghosts.test.ts tests/render` / Expected: 新しいテストが FAIL
+
+- [ ] **Step 3: 実装する** — DES-08・DES-15（改訂2）のとおり。積分は物理と同じ順（v を先に、x を後に更新）。帯は「遅い軌跡 → 速い軌跡を逆順」の多角形を塗り、両端の軌跡を `lineWidth = 2 × MARBLE_RADIUS`（世界 → 画面の倍率をかける）、丸い端・丸い角でなぞる
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` / Expected: すべて成功、trace の gaps 0。`npx playwright test` も成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(editor): show each cannon's shot path as a band covering the race's speed spread"`
 
 ---
 
