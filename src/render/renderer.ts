@@ -1,6 +1,7 @@
 import {
   CANNON_CHARGE_SECONDS,
   CANNON_PATH,
+  COUNTDOWN,
   GHOST_ALPHA,
   GRID_DOT,
   GRID_LINE,
@@ -19,6 +20,7 @@ import { cannonPath, type CannonPath, type Ghost } from '../sim/ghosts';
 import { spawnPositions } from '../sim/raceSim';
 import { handlePositions } from './handles';
 import {
+  boldFont,
   COLORS,
   createTextures,
   drawIcon,
@@ -68,6 +70,8 @@ export interface Scene {
   showSpawn?: boolean;
   /** true なら、コースの大砲（removed のものを除く）と preview の大砲の、玉の通り道を帯で描く（コース作りだけ。DES-15）。 */
   cannonPaths?: boolean;
+  /** レース前のカウントダウンの数字（DES-21 の countdownFrame()）。画面の中央に、いちばん手前に描く。なければ描かない。 */
+  countdown?: { digit: number; scale: number; alpha: number } | null;
 }
 
 const isCannon = (part: Part): part is ForcePart => part.kind === 'cannon';
@@ -144,6 +148,7 @@ export class Renderer {
     this.drawMarbles(scene.marbles ?? [], view);
     this.drawPreview(scene.preview, view);
     this.drawSelection(scene, view);
+    this.drawCountdown(scene.countdown);
   }
 
   private boxOf(part: Part): Aabb {
@@ -281,6 +286,26 @@ export class Renderer {
       alpha: LOOK.previewAlpha,
       rejected: preview.rejected,
     });
+  }
+
+  /** カウントダウンの数字（REQ-RAC-12）。画面の中央に、白い太字に濃い縁取り。大きさは表示の高さ × sizeRatio × scale、透明度は alpha。 */
+  private drawCountdown(countdown: Scene['countdown']): void {
+    if (!countdown) return;
+    const { ctx, vp } = this;
+    const px = vp.height * COUNTDOWN.sizeRatio * countdown.scale;
+    const text = String(countdown.digit);
+    ctx.save();
+    ctx.globalAlpha = countdown.alpha;
+    ctx.font = boldFont(px);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = px * LOOK.countdown.outlineRatio;
+    ctx.strokeStyle = COLORS.countdownEdge;
+    ctx.strokeText(text, vp.width / 2, vp.height / 2);
+    ctx.fillStyle = COLORS.countdown;
+    ctx.fillText(text, vp.width / 2, vp.height / 2);
+    ctx.restore();
   }
 
   /** 選択枠（青い点線）とハンドル、または選んだくぎの輪（REQ-EDT-03）。スタート・ゴールは枠だけ。 */

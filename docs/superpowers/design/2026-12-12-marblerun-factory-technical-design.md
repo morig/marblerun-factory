@@ -276,3 +276,15 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 自動テスト: テスト名に `[REQ-xxx-nn]` を含める（`tests/**/*.test.ts`, `e2e/**/*.spec.ts`）。ただし `tests/trace/` はチェッカー自身のテスト（ID を含む見本データ）なので検証の数に入れない。要件のテストをここに置かないこと
 - 手動確認: `manual-checks.md` の `- [ ] [MC-nn] (ID, ...)` 行
 - `npm run trace` は対応表 `docs/superpowers/traceability.md` を作り、抜けを表示する。`--strict` では、要件ごとに 設計・タスク・検証（テストか手動確認）のどれかが欠けている、または「モジュール:」のファイルが存在しないときに失敗する。最後のタスクで CI の check に `--strict` を加える
+
+### DES-21 動画記録
+
+- 要件: REQ-RAC-12, REQ-RAC-13, REQ-RAC-14
+- モジュール: `src/race/countdown.ts`, `src/render/videoFrame.ts`, `src/race/recorder.ts`, `src/app/saveVideo.ts`, `src/storage/prefs.ts`
+
+- カウントダウン（REQ-RAC-12）: `countdownFrame(経過秒)` が 3, 2, 1 の数字と拡大率・透明度を返す。数字ごとに 1 秒。最初の 0.15 秒で拡大率 0.3 → 1.25 へ素早く大きくなり（透明度 1）、残りで 1.25 → 0.8 へ縮みながら透明度 1 → 0 へ消える。3 秒で終わり（null）
+- 動画の絵（REQ-RAC-13）: 記録用の canvas（高さ 720px、横は画面の縦横比、偶数）に毎フレーム、レースの canvas を縮小して写し、上辺にゴールした順の色の丸、結果を出した後は暗い幕と結果（「けっか」と順位の色の列）を描く。カウントダウンはレースの canvas に描かれているので、そのまま映る
+- 記録（REQ-RAC-13）: 記録用 canvas の `captureStream(30)` に音（DES-16 の `recordingStream()`）を足し、`MediaRecorder`（mp4 を優先、なければ webm。4 Mbps、1 秒ごとにデータを受け取る）で記録する。`stopAfter(秒)` は止めていない間のフレームの時間で数えて止める。`pause()` の間は絵も描かない。`discard()` は止めて捨てる
+- 記録できるか（`canRecord()`）: `MediaRecorder` と `HTMLCanvasElement.prototype.captureStream` があり、候補の形式のどれかが使えること
+- 保存（REQ-RAC-14）: 指で触る端末（`(pointer: coarse)`）でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。キャンセルなら何もしない。それ以外の失敗や、PC（マウス）ではダウンロード（`<a download>`）。ファイル名は `marblerun-YYYYMMDD-HHMMSS.mp4`（または .webm）
+- 設定（REQ-RAC-12）: 「どうが」の ON/OFF を `localStorage` に覚える。読めない・書けない環境では OFF

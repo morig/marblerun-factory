@@ -88,6 +88,10 @@ export class SoundPlayer {
   private context: AudioContext | null = null;
   /** 全部の音の出口（マスターゲイン）。作れていなければ音は出さない。 */
   private master: GainNode | null = null;
+  /** マスターゲインの先のコンプレッサ。動画に録る音は、ここから分けてとる。 */
+  private compressor: DynamicsCompressorNode | null = null;
+  /** 動画に録る音の出口。recordingStream() が初めて呼ばれたときに作る。 */
+  private recording: MediaStreamAudioDestinationNode | null = null;
   /** 鳴らすことにしたコツン音の開始時刻（AudioContext の秒）。同時に鳴る数を数える。 */
   private hitStarts: number[] = [];
   /** ファンファーレが鳴り終わる AudioContext の時刻（s）。まだ鳴らしていなければ -Infinity。 */
@@ -119,7 +123,29 @@ export class SoundPlayer {
     const compressor = ctx.createDynamicsCompressor();
     master.connect(compressor);
     compressor.connect(ctx.destination);
+    this.compressor = compressor;
     return master;
+  }
+
+  /**
+   * 動画に録るための音の流れ（DES-16, REQ-RAC-13）。コンプレッサの出力を MediaStreamAudioDestinationNode にもつなぎ、その stream を返す。
+   * 初回に作り、以後は同じもの（止めた音の track は使い回せないので、呼び出し側は stream の track を止めないこと）。
+   * unlock() の前、出力の経路が作れなかったとき、createMediaStreamDestination のない環境では null（動画は音なしで記録する）。投げない。
+   */
+  recordingStream(): MediaStream | null {
+    try {
+      if (this.recording === null) {
+        const ctx = this.context;
+        const compressor = this.compressor;
+        if (ctx === null || compressor === null || typeof ctx.createMediaStreamDestination !== 'function') return null;
+        const destination = ctx.createMediaStreamDestination();
+        compressor.connect(destination);
+        this.recording = destination;
+      }
+      return this.recording.stream;
+    } catch {
+      return null;
+    }
   }
 
   /**

@@ -123,6 +123,40 @@ export const SOUND = {
   fanfare: { wave: 'triangle', hz: [523.25, 659.25, 783.99, 1046.5], stepS: 0.13, noteS: 0.22, lastNoteS: 0.6, volume: 0.25 },
   chime: { wave: 'sine', hz: [880, 1318.5], stepS: 0.09, noteS: 0.25, volume: 0.2 },
 } as const;
+/**
+ * 動画記録（DES-21, REQ-RAC-12〜14）。
+ * COUNTDOWN: 数字は digits 個を digitSeconds ずつ。各数字は最初の popSeconds で拡大率が startScale → peakScale へ大きくなり（透明度 1）、
+ * 残りで peakScale → endScale へ縮みながら透明度 1 → 0 へ消える。sizeRatio は、数字の大きさ（表示の高さに対する割合。拡大率 1 のとき）。
+ * RECORD_TAIL_SECONDS: 結果を出してから記録を止めるまでの秒数。
+ * VIDEO: 動画の高さ（px。横は画面の縦横比）、毎秒のフレーム数、ビットレート（bps）、データを受け取る間隔（ms）。
+ */
+export const COUNTDOWN = { digits: 3, digitSeconds: 1, popSeconds: 0.15, startScale: 0.3, peakScale: 1.25, endScale: 0.8, sizeRatio: 0.5 } as const;
+export const RECORD_TAIL_SECONDS = 2;
+export const VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000 } as const;
+/** 動画の形式の候補。この順に MediaRecorder.isTypeSupported で選ぶ（mp4 を優先）。 */
+export const VIDEO_TYPES: readonly string[] = [
+  'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  'video/mp4',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+];
+/** 「どうが」の ON/OFF を覚える localStorage のキー。値は '1'（ON）か '0'（OFF）。 */
+export const RECORD_VIDEO_KEY = 'marblerun:recordVideo';
+/** ダウンロード用の object URL を取り消すまでの時間（ms）。すぐに取り消すとダウンロードが始まらないことがある。 */
+export const DOWNLOAD_REVOKE_MS = 60_000;
+/**
+ * 動画の絵の配置（src/render/videoFrame.ts）。長さは、動画の高さに対する割合。
+ * dots は上辺のゴールした順の丸（margin は左と上の余白、edgeRatio は縁の太さの直径に対する割合）。
+ * panel は結果の白い板、rows は結果の行（結果画面の 4 行 × 2 列と同じ並べ方）。行の幅は 余白 + 順位 + 隙間 + 丸 + 余白。
+ * fadedAlpha は、順位なし・失格の丸の不透明度。
+ */
+export const VIDEO_LAYOUT = {
+  dots: { radius: 0.025, gap: 0.012, margin: 0.03, edgeRatio: 0.12 },
+  panel: { padX: 0.05, padY: 0.035, corner: 0.045, titleSize: 0.075, titleGap: 0.025 },
+  rows: { perColumn: 4, height: 0.088, gap: 0.014, columnGap: 0.035, padX: 0.025, corner: 0.025, rankSize: 0.062, rankWidth: 0.05, dotGap: 0.02, dotRadius: 0.03, dotEdgeRatio: 0.1 },
+  fadedAlpha: 0.55,
+} as const;
 export const START_POS = { x: 80, y: 3 };
 export const GOAL_DROP = 18;
 export const DEFAULT_SIZES = {
@@ -150,5 +184,7 @@ export const LOOK = {
   marker: { corner: 0.15, iconU: 1, iconMinPx: 12 },
   marble: { minPx: 3, edgeRatio: 0.12, edgeMinPx: 1, streakRadius: 0.55, streakSweep: 0.8 * Math.PI, streakWidth: 0.28 },
   trail: { alpha: 0.4, shrink: 0.5 },
+  /** カウントダウンの数字の縁取りの太さ（数字の大きさに対する割合）。 */
+  countdown: { outlineRatio: 0.1 },
   selection: { dash: [4, 3], linePx: 1.5, cornerPx: 10, rotateRadiusPx: 12, trashRadiusPx: 14, iconPx: 16, nailRingGapPx: 3, nailRingPx: 3 },
 } as const;

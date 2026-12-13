@@ -15,4 +15,9 @@ describe('COPY', () => {
     expect(COPY.back).toBe('もどる');
     expect(COPY.rotate).toBe('よこに してね');
   });
+
+  it('[REQ-RAC-12][REQ-RAC-14] has the video switch and the save button strings', () => {
+    expect(COPY.video).toBe('どうが');
+    expect(COPY.saveVideo).toBe('どうがを ほぞん');
+  });
 });

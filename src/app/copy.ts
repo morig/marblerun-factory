@@ -23,4 +23,6 @@ export const COPY = {
   again: 'もういっかい',
   edit: 'なおす',
   rotate: 'よこに してね',
+  video: 'どうが',
+  saveVideo: 'どうがを ほぞん',
 } as const;

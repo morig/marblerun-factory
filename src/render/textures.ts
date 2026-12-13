@@ -39,6 +39,14 @@ export const COLORS = {
   fallArrow: '#e53935',
   marbleEdge: 'rgba(0, 0, 0, 0.35)',
   marbleStreak: 'rgba(255, 255, 255, 0.9)',
+  countdown: '#ffffff',
+  countdownEdge: '#263238',
+  videoBackdrop: 'rgba(0, 0, 0, 0.45)',
+  resultPanel: '#ffffff',
+  resultText: '#212121',
+  resultRow: '#fff3cd',
+  resultRowOut: '#e0e0e0',
+  resultDotEdge: 'rgba(0, 0, 0, 0.2)',
 } as const;
 
 export const ICON = {
@@ -50,6 +58,8 @@ export const ICON = {
   trash: '🗑',
 } as const;
 
+/** 画面の文字（style.css の body と同じ丸ゴシック）。 */
+const TEXT_FAMILY = '"Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Yu Gothic", "Meiryo", sans-serif';
 const ICON_FAMILY = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const TAU = 2 * Math.PI;
 
@@ -76,6 +86,11 @@ export function createTextures(ctx: CanvasRenderingContext2D): Textures {
   const k = LOOK.wood.tileU / size;
   wood.setTransform({ a: k, d: k });
   return { wood };
+}
+
+/** 数字・文字を canvas に太字で描くためのフォント。 */
+export function boldFont(px: number): string {
+  return `bold ${px}px ${TEXT_FAMILY}`;
 }
 
 /** アイコン（絵文字・記号）用のフォント。 */

@@ -70,6 +70,7 @@ function fakeContext(initialState: string = 'suspended') {
   const notes: PlayedNote[] = [];
   const gains: FakeNode[] = [];
   const compressors: FakeNode[] = [];
+  const streamDestinations: Array<FakeNode & { stream: { id: string } }> = [];
   const node = (name: string): FakeNode => {
     const n: FakeNode = {
       name,
@@ -102,6 +103,11 @@ function fakeContext(initialState: string = 'suspended') {
       ctx.state = 'running';
     }),
     createGain,
+    createMediaStreamDestination: (): FakeNode & { stream: { id: string } } => {
+      const n = Object.assign(node('streamDestination'), { stream: { id: `recording-${streamDestinations.length}` } });
+      streamDestinations.push(n);
+      return n;
+    },
     createDynamicsCompressor: (): FakeNode => {
       const n = node('compressor');
       compressors.push(n);
@@ -130,7 +136,7 @@ function fakeContext(initialState: string = 'suspended') {
       };
     },
   };
-  return { ctx, notes, gains, compressors, asContext: () => ctx as unknown as AudioContext };
+  return { ctx, notes, gains, compressors, streamDestinations, asContext: () => ctx as unknown as AudioContext };
 }
 
 /** A SoundPlayer on a fake context whose random source is fixed (default 0), already unlocked. */
@@ -455,5 +461,101 @@ describe('SoundPlayer output chain and coalescing (DES-16)', () => {
     ctx.currentTime = 10.13; // 130 ms after the one that sounded, 80 ms after the ignored one
     player.chime();
     expect(notes).toHaveLength(4);
+  });
+});
+
+describe('SoundPlayer recording tap (DES-16)', () => {
+  it('[REQ-RAC-13] recordingStream taps the output after unlock, the same stream every time, null before unlock or without support', () => {
+    const fake = fakeContext();
+    const player = new SoundPlayer(fake.asContext);
+    expect(player.recordingStream()).toBeNull(); // before unlock() there is no context
+    expect(fake.streamDestinations).toHaveLength(0);
+
+    player.unlock();
+    const stream = player.recordingStream();
+    expect(stream).not.toBeNull();
+    expect(fake.streamDestinations).toHaveLength(1);
+    expect(stream).toBe(fake.streamDestinations[0].stream);
+    // the tap is after the compressor, beside the speakers: master -> compressor -> destination and -> recording
+    const [master] = fake.gains;
+    const [compressor] = fake.compressors;
+    expect(compressor.targets).toEqual([fake.ctx.destination, fake.streamDestinations[0]]);
+    expect(master.targets).toEqual([compressor]);
+    expect(fake.streamDestinations[0].targets).toEqual([]); // and the recording node does not play to the speakers itself
+
+    player.unlock(); // another tap on the screen
+    expect(player.recordingStream()).toBe(stream);
+    expect(player.recordingStream()).toBe(stream);
+    expect(fake.streamDestinations).toHaveLength(1);
+    expect(compressor.targets).toHaveLength(2); // wired once
+
+    // a context with no way to record (older browsers)
+    const old = fakeContext();
+    delete (old.ctx as { createMediaStreamDestination?: unknown }).createMediaStreamDestination;
+    const quiet = new SoundPlayer(old.asContext);
+    quiet.unlock();
+    expect(quiet.recordingStream()).toBeNull();
+    expect(old.compressors[0].targets).toEqual([old.ctx.destination]);
+  });
+
+  it('[REQ-RAC-13] sounds played after the tap reach the recording through the master gain and the compressor', () => {
+    const { notes, streamDestinations, player } = unlockedPlayer();
+    player.recordingStream();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    player.hit(0, 5);
+    player.fanfare();
+    const reaches = (from: FakeNode, to: FakeNode): boolean => from === to || from.targets.some((next) => reaches(next, to));
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) expect(reaches(note.gainNode!, streamDestinations[0])).toBe(true);
+  });
+
+  it('[REQ-RAC-13] recordingStream is null when no context could be made, and never throws', () => {
+    for (const make of [() => null, () => { throw new Error('too many contexts'); }]) {
+      const player = new SoundPlayer(make);
+      player.unlock();
+      expect(player.recordingStream()).toBeNull();
+    }
+    expect(new SoundPlayer().recordingStream()).toBeNull(); // jsdom has no Web Audio
+  });
+
+  it('[REQ-RAC-13] a context that cannot build its output, or cannot make the recording node, gives null and stays silent-safe', () => {
+    const noChain = fakeContext();
+    noChain.ctx.createDynamicsCompressor = () => {
+      throw new Error('no compressor');
+    };
+    const a = new SoundPlayer(noChain.asContext);
+    a.unlock();
+    expect(() => a.recordingStream()).not.toThrow();
+    expect(a.recordingStream()).toBeNull();
+
+    const broken = fakeContext();
+    broken.ctx.createMediaStreamDestination = () => {
+      throw new Error('boom');
+    };
+    const b = new SoundPlayer(broken.asContext);
+    b.unlock();
+    expect(() => b.recordingStream()).not.toThrow();
+    expect(b.recordingStream()).toBeNull();
+    // the sound itself is untouched
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    b.hit(0, 5);
+    expect(broken.notes).toHaveLength(1);
+    expect(broken.compressors[0].targets).toEqual([broken.ctx.destination]);
+  });
+
+  it('[REQ-RAC-13] if wiring the recording fails, nothing is half-connected and a later try can work', () => {
+    const fake = fakeContext();
+    const player = new SoundPlayer(fake.asContext);
+    player.unlock();
+    const [compressor] = fake.compressors;
+    const connect = compressor.connect;
+    compressor.connect = () => {
+      throw new Error('cannot connect');
+    };
+    expect(player.recordingStream()).toBeNull();
+    compressor.connect = connect;
+    const stream = player.recordingStream();
+    expect(stream).not.toBeNull();
+    expect(compressor.targets).toEqual([fake.ctx.destination, fake.streamDestinations[1]]);
   });
 });
