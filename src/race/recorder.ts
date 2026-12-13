@@ -94,7 +94,7 @@ export interface RaceRecorderOptions {
  * レースの動画の記録（DES-21, REQ-RAC-13）。記録用の canvas（size）を持ち、start() から毎フレーム paint を呼んで描き、
  * その canvas の captureStream と音を MediaRecorder で記録する。
  * 記録できる形式がない・作れなかったときも投げず、done は null で解決する（start() などは何もしない）。
- * 終わる（止まる・捨てる・記録の失敗）と、フレームの繰り返しを止め、記録用の canvas の track を止める。
+ * 終わる（止まる・捨てる・記録の失敗）と、フレームの繰り返しを止め、記録用の canvas の track を止めて、その canvas を 0 × 0 にする。
  */
 export class RaceRecorder {
   /** 記録する形式（VIDEO_TYPES のどれか）。使える形式がないときは空。 */
@@ -106,6 +106,8 @@ export class RaceRecorder {
   private readonly size: VideoSize;
   private readonly paint: RaceRecorderOptions['paint'];
   private recorder: MediaRecorder | null = null;
+  /** 記録用の canvas。終わるときに大きさを 0 にして手放す（iOS は大きな canvas のメモリをすぐには返さない）。 */
+  private canvas: HTMLCanvasElement | null = null;
   private context: CanvasRenderingContext2D | null = null;
   private videoTracks: MediaStreamTrack[] = [];
   private readonly chunks: Blob[] = [];
@@ -143,6 +145,7 @@ export class RaceRecorder {
 
   private setUp(Recorder: NonNullable<RecorderEnv['MediaRecorder']>, audio: MediaStream | null): void {
     const canvas = this.env.createCanvas();
+    this.canvas = canvas; // 以降のどこで失敗しても、finish() が手放す
     canvas.width = this.size.width;
     canvas.height = this.size.height;
     const context = canvas.getContext('2d');
@@ -158,7 +161,11 @@ export class RaceRecorder {
       if (!this.finished && data && data.size > 0) this.chunks.push(data);
     });
     recorder.addEventListener('stop', () => this.finish(this.chunks.length > 0 ? new Blob(this.chunks, { type: this.type }) : null));
-    recorder.addEventListener('error', () => this.discard());
+    recorder.addEventListener('error', (event) => {
+      // 本物の error イベントは、原因を error に持つ
+      warnFailure((event as Event & { error?: unknown }).error ?? event);
+      this.discard();
+    });
     this.recorder = recorder;
   }
 
@@ -285,6 +292,12 @@ export class RaceRecorder {
       }
     }
     this.videoTracks = [];
+    if (this.canvas) {
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+    }
+    this.canvas = null;
+    this.context = null;
     this.chunks.length = 0;
     this.resolveDone(blob);
   }

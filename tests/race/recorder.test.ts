@@ -364,6 +364,52 @@ describe('RaceRecorder (DES-21)', () => {
     expect(other.audioTrack.stop).not.toHaveBeenCalled();
   });
 
+  it('[REQ-RAC-13] when the recording ends, the recording canvas is emptied (0 x 0) after the picture track is stopped', async () => {
+    // iOS gives a big canvas's memory back slowly: like the race canvas, this one is zeroed when it is let go
+    const t = setup();
+    let sizeWhenStopped: unknown = null;
+    t.videoTrack.stop.mockImplementation(() => void (sizeWhenStopped = { width: t.canvas.width, height: t.canvas.height }));
+    const recorder = t.make();
+    recorder.start();
+    expect(t.canvas).toMatchObject({ width: 1560, height: 720 }); // in use while recording
+    t.frame(0);
+    expect(t.canvas).toMatchObject({ width: 1560, height: 720 });
+    recorder.stopAfter(0);
+    await recorder.done;
+    expect(sizeWhenStopped).toEqual({ width: 1560, height: 720 }); // the track is stopped first
+    expect(t.canvas).toMatchObject({ width: 0, height: 0 });
+  });
+
+  it('[REQ-RAC-13] a discarded, failed or never-started recording lets its canvas go too', async () => {
+    const discarded = setup();
+    const a = discarded.make();
+    a.start();
+    a.discard();
+    expect(discarded.canvas).toMatchObject({ width: 0, height: 0 });
+
+    const warn = watchWarnings();
+    for (const setupFails of ['recorder', 'context', 'stream'] as const) {
+      const t = setup({ setupFails });
+      const recorder = t.make(); // the canvas was made before the set-up failed
+      await recorder.done;
+      expect(t.canvas).toMatchObject({ width: 0, height: 0 });
+    }
+
+    const startFails = setup({ startFails: true });
+    const b = startFails.make();
+    b.start();
+    await b.done;
+    expect(startFails.canvas).toMatchObject({ width: 0, height: 0 });
+
+    const errored = setup();
+    const c = errored.make();
+    c.start();
+    errored.recorders[0].dispatchEvent(new Event('error'));
+    await c.done;
+    expect(errored.canvas).toMatchObject({ width: 0, height: 0 });
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('[REQ-RAC-14] discard stops recording and gives no video', async () => {
     const t = setup();
     const recorder = t.make();
@@ -426,12 +472,14 @@ describe('RaceRecorder (DES-21)', () => {
     a.stopAfter(0);
     expect(await a.done).toBeNull();
 
+    const warn = watchWarnings();
     const failing = setup();
     const b = failing.make();
     b.start();
     failing.recorders[0].deliver('partial');
     failing.recorders[0].dispatchEvent(new Event('error'));
     expect(await b.done).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1); // told, see the test below
     expect(failing.pending.size).toBe(0);
     expect(failing.videoTrack.stop).toHaveBeenCalledTimes(1);
     expect(() => {
@@ -439,6 +487,30 @@ describe('RaceRecorder (DES-21)', () => {
       b.pause();
       b.discard();
     }).not.toThrow();
+  });
+
+  it('[REQ-RAC-13] an error event from the recorder ends the recording with no video, and says why on the console', async () => {
+    const warn = watchWarnings();
+    const t = setup();
+    const recorder = t.make();
+    recorder.start();
+    t.frame(0);
+    const cause = new DOMException('encoder died', 'EncodingError');
+    t.recorders[0].dispatchEvent(Object.assign(new Event('error'), { error: cause })); // like MediaRecorderErrorEvent
+    expect(await recorder.done).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('recording failed', cause); // the cause, with the same message as the other failures
+    expect(t.pending.size).toBe(0);
+
+    // an event with no error of its own: the event itself is what gets told
+    const bare = setup();
+    const other = bare.make();
+    other.start();
+    const event = new Event('error');
+    bare.recorders[0].dispatchEvent(event);
+    expect(await other.done).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenLastCalledWith('recording failed', event);
   });
 
   it('[REQ-RAC-13] a recorder that cannot be set up gives no video and never throws, and says why on the console', async () => {
