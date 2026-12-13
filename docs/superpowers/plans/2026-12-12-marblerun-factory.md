@@ -11,6 +11,7 @@
 **Spec:** `docs/superpowers/specs/2026-12-12-marblerun-factory-design.md`（要件 ID の定義元）
 **Technical design:** `docs/superpowers/design/2026-12-12-marblerun-factory-technical-design.md`（DES-01〜20。各タスクの実装はここに従う）
 **改訂1（2026-12-12）:** 横向き・広いコース・スピード感。仕様書 10章。Task 8b を追加し、Task 9 以降を改訂済み
+**改訂2（2026-12-13）:** 大砲の取り込み（筒全体）とため、レースの動画記録。仕様書 10章 改訂2。Task 21〜23 を末尾に追加
 **Manual checks:** `docs/superpowers/manual-checks.md`
 
 ## トレーサビリティの規則（全タスク共通）
@@ -1458,3 +1459,245 @@ Expected: `gaps: 0`、exit 0。抜けがあれば、該当タスクにテスト�
 `manual-checks.md` の MC-01〜MC-14 を、配信した URL と iPhone 14 Pro 実機で依頼者と確認する。MC-03 は子どもに触ってもらう。結果を各行に書く。不合格の項目は新しい作業として切り出す
 
 - [ ] **Step 4: コミットして push** — `git commit -m "chore: enforce strict traceability and record manual checks"` → `git push`
+
+---
+
+## 改訂2（2026-12-13）: 大砲のため・動画記録
+
+仕様書 10章 改訂2（REQ-PRT-07 の変更、REQ-RAC-12〜14 の追加）と、技術設計 DES-06・07・12・14・15・16 の「改訂2」の記述を実装する。DES-21（動画記録）は Task 22 が技術設計に書き足す（モジュールのファイルを作るタスクと同時に足さないと `trace --strict` が「ファイルがない」で落ちるため）。
+
+### 改訂2の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない（MediaRecorder・captureStream・Web Share はブラウザの機能）
+- `COPY` に追加（そのまま使う）: video「どうが」, saveVideo「どうがを ほぞん」
+- `config.ts` に追加する定数（この値を使う）:
+  - `CANNON_INTAKE_MARGIN = 0.25`（取り込みの箱が筒からはみ出す幅。MARBLE_RADIUS 0.22 より大きく、CANNON_EXIT_GAP 0.3 より小さい）
+  - `CANNON_CHARGE_SECONDS = 0.5`
+  - `LOOK.cannon` に `shake: 0.04`（震えの最大の振れ幅 u）, `shakeHz: 14`
+  - `COUNTDOWN = { digits: 3, digitSeconds: 1, popSeconds: 0.15, startScale: 0.3, peakScale: 1.25, endScale: 0.8, sizeRatio: 0.5 }`
+  - `RECORD_TAIL_SECONDS = 2`
+  - `VIDEO = { height: 720, fps: 30, bitsPerSecond: 4_000_000, timesliceMs: 1000 }`
+- 動画の形式の候補（この順に `MediaRecorder.isTypeSupported` で選ぶ）: `video/mp4;codecs=avc1.42E01E,mp4a.40.2`, `video/mp4`, `video/webm;codecs=vp9,opus`, `video/webm;codecs=vp8,opus`, `video/webm`
+- 動画のファイル名: `marblerun-YYYYMMDD-HHMMSS.<mp4|webm>`（端末の現地時刻）
+- 「どうが」の設定は `localStorage` のキー `marblerun:recordVideo` に `'1'` / `'0'`。読めない・書けない環境では OFF 扱いで、例外を投げない
+
+### 改訂2の Review Focus
+
+- 大砲に玉が続けて入る・ためている間に別の玉が当たる: それぞれ自分が入ってから 60 ステップ後に、入った順に出る → Task 21 のテスト
+- 撃ち出した直後の玉: 取り込みの箱の外に出し、0.25 秒は同じ大砲に戻らない（無限に吸い込み続けない）→ Task 21 のテスト
+- 動画を記録できない端末（MediaRecorder や captureStream がない、使える形式がない）: 「どうが」ボタンが出ず、今までどおりすぐ走る → Task 22 の `canRecord` テストと Task 23 の DOM テスト
+- 記録中に縦向き・「もういっかい」・「なおす」: 縦向きの間は記録と残り時間が止まり、横に戻ると続く。もういっかい・なおすでは記録を止めて捨て、もういっかいは新しく記録し直す → Task 22 の `RaceRecorder` テストと Task 23 の DOM テスト
+- 共有の画面でキャンセル: 何も起きず、もう一度「どうがを ほぞん」を押せる。共有に失敗したらダウンロードする → Task 22 の `saveVideo` テスト
+
+---
+
+### Task 21: 大砲の取り込み（筒全体）とため
+
+**Traces:** DES-06, DES-07, DES-15, REQ-PRT-07
+
+**Files:**
+- Modify: `src/config.ts`, `src/physics/forces.ts`, `src/physics/world.ts`, `src/sim/raceSim.ts`, `src/race/loop.ts`, `src/render/renderer.ts`, `src/app/raceScreen.ts`
+- Test: `tests/physics/forces.test.ts`, `tests/sim/raceSim.test.ts`, `tests/race/loop.test.ts`, `tests/render/cannon.test.ts`（既存の大砲のテストは、取り込みの箱とためを前提に直す）
+
+**Interfaces:**
+- Consumes: DES-06（改訂2）の取り込み・ため・発射の規則、既存の `ForceSystem`・`PhysicsWorld`・`RaceSim`・`Renderer`
+- Produces:
+  - `forceSensorBox(part)` の cannon は `{ x: 0, y: 0, hx: w/2 + CANNON_INTAKE_MARGIN, hy: h/2 + CANNON_INTAKE_MARGIN }`
+  - `ForceSystem.held(): { handle: number; cannonId: string; progress: number }[]`（ためている剛体。progress は 0〜1 = 経過ステップ / ためのステップ数。取り込んだ順）
+  - `PhysicsWorld.held(): { cannons: Map<string, number>; marbles: Set<number>; parts: Set<string> }`（cannons は大砲の id → ためている物体のうち最も古いものの progress）
+  - `MarbleView.inCannon: boolean`、`RaceSim.held()`（`PhysicsWorld.held()` をそのまま返す）
+  - `MarbleDraw.hidden?: boolean`、`Scene.hidden?: Set<string>`（描かない部品）、`Scene.charging?: Map<string, number>`（大砲の id → progress）
+  - `cannonShake(progress: number, seconds: number): number`（`src/render/renderer.ts` から export。大砲を筒の向きにずらす量 u。`LOOK.cannon.shake × progress × sin(2π × shakeHz × seconds)`）
+
+- [ ] **Step 1: 失敗するテストを書く**（`tests/physics/forces.test.ts` ほか）
+
+```ts
+it('[REQ-PRT-07] the cannon intake box wraps the whole tube, and the muzzle exit lies outside it', () => {
+  const c = createPart('cannon', { x: 0, y: 0 }); // 1.2 × 0.5
+  expect(forceSensorBox(c)).toEqual({ x: 0, y: 0, hx: 0.6 + CANNON_INTAKE_MARGIN, hy: 0.25 + CANNON_INTAKE_MARGIN });
+  expect(c.w / 2 + CANNON_EXIT_GAP).toBeGreaterThan(forceSensorBox(c).hx);
+});
+it('[REQ-PRT-07] a marble touching the top, bottom, back or front of the tube is taken in and parked at its centre', ...);
+// マーブルの中心を筒の各面から MARBLE_RADIUS 離れた位置に置いて 1 ステップ → world.held().marbles に入り、marble(i) の位置が筒の中心、速度 0
+it('[REQ-PRT-07] a marble farther than the margin is not taken in', ...);
+// 筒の下面から MARBLE_RADIUS + 0.3 の位置（重力で筒から離れる側）→ 取り込まれない
+it('[REQ-PRT-07] a taken-in marble fires exactly CANNON_CHARGE_SECONDS later from the muzzle at the shot speed', ...);
+// 取り込んだステップを 0 として 59 ステップ目までは launch なし・held、60 ステップ目に launch 1 件、位置は砲口の先、速さは CANNON_SPEED（rng なし）
+it('[REQ-PRT-07] a marble just fired is not taken back in', ...);
+// 発射後 CANNON_COOLDOWN 秒の間に、同じ大砲の launch がもう出ない
+it('[REQ-PRT-07] marbles taken in at different steps fire in that order, each a full charge after its own intake', ...);
+it('[REQ-PRT-07] held() reports each cannon\'s charge progress', ...); // 30 ステップ後に 0.5
+it('[REQ-PRT-07] a held marble stays running in the race, hidden, at the cannon centre', ...); // tests/sim/raceSim.test.ts: inCannon true、launch イベントは発射のステップに出る
+it('[REQ-PRT-07] interpolated marbles carry hidden while in a cannon', ...); // tests/race/loop.test.ts
+it('[REQ-PRT-07] the charging cannon shakes more as the charge builds and not at all before', ...);
+// tests/render/cannon.test.ts: cannonShake(0, t) === 0、|cannonShake(p, t)| ≤ LOOK.cannon.shake × p、p=1 で 0 でない値が出る
+it('[REQ-PRT-07] hidden marbles and hidden parts are not drawn', ...); // recordingContext で、隠したマーブル・部品の描画呼び出しが減る
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/physics/forces.test.ts tests/sim/raceSim.test.ts tests/race/loop.test.ts tests/render/cannon.test.ts` / Expected: 新しいテストが FAIL
+
+- [ ] **Step 3: 実装する**
+  - `ForceSystem`: `beforeStep()` の大砲の処理を「期限の来たためを取り込んだ順に撃つ → 新しく取り込む」の順にする。取り込みは 中心が箱の中・外接半径 ≤ CANNON_MAX_RADIUS・くぎなし・ためていない・同じ大砲の間隔が明けている 物体だけ。取り込んだら `setEnabled(false)`、筒の中心（世界座標）へ移し、速度・角速度 0。撃つときは `setEnabled(true)`、砲口の先へ移し、`cannonShotSpeed(this.rng)` の速さで砲口方向へ、角速度 0、間隔（CANNON_COOLDOWN）はこの時から数え、launch を積む。`forget(body)` はためも捨てる
+  - `PhysicsWorld.held()`、`RaceSim.marbles()` の `inCannon`、`RaceSim.held()`、`interpolateMarbles` の `hidden`
+  - `Renderer`: `hidden` のマーブル・部品は描かない。`charging` の大砲は `cannonShake(progress, progress × CANNON_CHARGE_SECONDS)` だけ筒の向きにずらして描く
+  - `raceScreen`: `sim.held()` から `Scene.hidden`（ためている自由部品）と `Scene.charging` を渡す。隠れているマーブルの残像は消す
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` / Expected: 型・単体テスト・trace（gaps 0）すべて成功。`npx playwright test` も全て成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(physics): take marbles in anywhere on the cannon and fire after a 0.5 s charge"`
+
+---
+
+### Task 22: 動画記録の部品（カウントダウン・動画の絵・記録・保存・設定・音）
+
+**Traces:** DES-21, DES-15, DES-16, REQ-RAC-12, REQ-RAC-13, REQ-RAC-14
+
+**Files:**
+- Create: `src/race/countdown.ts`, `src/render/videoFrame.ts`, `src/race/recorder.ts`, `src/app/saveVideo.ts`, `src/storage/prefs.ts`
+- Modify: `src/config.ts`, `src/app/copy.ts`, `src/render/renderer.ts`, `src/audio/sound.ts`, `docs/superpowers/design/2026-12-12-marblerun-factory-technical-design.md`（DES-20 の後ろに下の DES-21 をそのまま足す）
+- Test: `tests/race/countdown.test.ts`, `tests/render/videoFrame.test.ts`, `tests/race/recorder.test.ts`, `tests/app/saveVideo.test.ts`, `tests/storage/prefs.test.ts`, `tests/audio/sound.test.ts`, `tests/app/copy.test.ts`, 描画のテスト（カウントダウン）
+
+技術設計に足す DES-21（この文面のまま）:
+
+```markdown
+### DES-21 動画記録
+
+- 要件: REQ-RAC-12, REQ-RAC-13, REQ-RAC-14
+- モジュール: `src/race/countdown.ts`, `src/render/videoFrame.ts`, `src/race/recorder.ts`, `src/app/saveVideo.ts`, `src/storage/prefs.ts`
+
+- カウントダウン（REQ-RAC-12）: `countdownFrame(経過秒)` が 3, 2, 1 の数字と拡大率・透明度を返す。数字ごとに 1 秒。最初の 0.15 秒で拡大率 0.3 → 1.25 へ素早く大きくなり（透明度 1）、残りで 1.25 → 0.8 へ縮みながら透明度 1 → 0 へ消える。3 秒で終わり（null）
+- 動画の絵（REQ-RAC-13）: 記録用の canvas（高さ 720px、横は画面の縦横比、偶数）に毎フレーム、レースの canvas を縮小して写し、上辺にゴールした順の色の丸、結果を出した後は暗い幕と結果（「けっか」と順位の色の列）を描く。カウントダウンはレースの canvas に描かれているので、そのまま映る
+- 記録（REQ-RAC-13）: 記録用 canvas の `captureStream(30)` に音（DES-16 の `recordingStream()`）を足し、`MediaRecorder`（mp4 を優先、なければ webm。4 Mbps、1 秒ごとにデータを受け取る）で記録する。`stopAfter(秒)` は止めていない間のフレームの時間で数えて止める。`pause()` の間は絵も描かない。`discard()` は止めて捨てる
+- 記録できるか（`canRecord()`）: `MediaRecorder` と `HTMLCanvasElement.prototype.captureStream` があり、候補の形式のどれかが使えること
+- 保存（REQ-RAC-14）: 指で触る端末（`(pointer: coarse)`）でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。キャンセルなら何もしない。それ以外の失敗や、PC（マウス）ではダウンロード（`<a download>`）。ファイル名は `marblerun-YYYYMMDD-HHMMSS.mp4`（または .webm）
+- 設定（REQ-RAC-12）: 「どうが」の ON/OFF を `localStorage` に覚える。読めない・書けない環境では OFF
+```
+
+**Interfaces:**
+- Consumes: `RaceResultEntry`（`src/sim/raceSim.ts`）、`Viewport`（`src/render/view.ts`）、`recordingContext`（`tests/helpers/canvas.ts`）
+- Produces（Task 23 が使う）:
+  - `countdownFrame(elapsed: number): { digit: number; scale: number; alpha: number } | null`、`countdownSeconds(): number`（= 3）。負の経過は 0 として扱う
+  - `Scene.countdown?: { digit: number; scale: number; alpha: number } | null`（Renderer が最後に画面の中央へ描く。大きさは表示の高さ × `COUNTDOWN.sizeRatio` × scale）
+  - `drawVideoFrame(ctx: CanvasRenderingContext2D, source: CanvasImageSource, size: { width: number; height: number }, overlay: { finished: string[]; result: RaceResultEntry[] | null }): void`
+  - `VIDEO_TYPES: readonly string[]`、`pickVideoType(isTypeSupported: (type: string) => boolean): string | null`、`videoSize(viewport: Viewport): { width: number; height: number }`、`videoFileName(type: string, now: Date): string`、`canRecord(env?: Partial<RecorderEnv>): boolean`
+  - `class RaceRecorder { constructor(opts: { size: { width: number; height: number }; paint(ctx: CanvasRenderingContext2D, size: { width: number; height: number }): void; audio: MediaStream | null; env?: Partial<RecorderEnv> }); readonly type: string; readonly done: Promise<Blob | null>; start(): void; pause(): void; resume(): void; stopAfter(seconds: number): void; discard(): void }`
+  - `RecorderEnv`（テストで差し替える入口）: `MediaRecorder`、`createCanvas(): HTMLCanvasElement`、`createStream(tracks: MediaStreamTrack[]): MediaStream`、`requestFrame(cb: (now: number) => void): number`、`cancelFrame(id: number): void`。既定はブラウザの本物
+  - `saveVideo(blob: Blob, fileName: string, env?: Partial<SaveEnv>): Promise<void>`、`SaveEnv = { coarsePointer: boolean; canShare?(data: ShareData): boolean; share?(data: ShareData): Promise<void>; download(blob: Blob, fileName: string): void }`
+  - `loadRecordVideo(storage?: Storage | null): boolean`、`saveRecordVideo(on: boolean, storage?: Storage | null): void`
+  - `SoundPlayer.recordingStream(): MediaStream | null`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/race/countdown.test.ts
+it('[REQ-RAC-12] counts 3, 2, 1, one per second, then ends', () => {
+  expect([0, 0.5, 1, 1.5, 2, 2.99].map((t) => countdownFrame(t)?.digit)).toEqual([3, 3, 2, 2, 1, 1]);
+  expect(countdownFrame(3)).toBeNull();
+  expect(countdownSeconds()).toBe(3);
+});
+it('[REQ-RAC-12] each digit pops in fast, then shrinks while fading out', ...);
+// u=0: scale = startScale, alpha 1 / u=popSeconds: scale = peakScale, alpha 1 / [0,pop] で scale 単調増加 / pop 以降 scale は endScale へ、alpha は 0 へ単調減少（u=0.999 で alpha ≤ 0.02）
+
+// tests/render/videoFrame.test.ts
+it('[REQ-RAC-13] the frame shows the race canvas scaled to the video size', ...); // drawImage(source, 0, 0, w, h)
+it('[REQ-RAC-13] finished marbles appear as colored dots in finish order', ...);   // fill() のときの fillStyle の並び（テストの ctx で記録してよい）
+it('[REQ-RAC-13] the result shows けっか and one row per entry in order', ...);     // fillText(COPY.result) と順位の数字 '1','2',…
+it('[REQ-RAC-13] before the result there is no result panel', ...);
+
+// tests/race/recorder.test.ts（偽の MediaRecorder・canvas・stream・フレームを env で渡す）
+it('[REQ-RAC-13] picks mp4 first, then webm, else nothing', ...);
+it('[REQ-RAC-13] the video is 720 high, keeps the screen aspect, and has an even width', () => {
+  expect(videoSize({ width: 852, height: 393 })).toEqual({ width: 1560, height: 720 });
+});
+it('[REQ-RAC-14] the file name carries the date, the time and the extension of the type', () => {
+  expect(videoFileName('video/mp4;codecs=avc1.42E01E,mp4a.40.2', new Date(2026, 11, 13, 9, 5, 7))).toBe('marblerun-20261213-090507.mp4');
+  expect(videoFileName('video/webm', new Date(2026, 11, 13, 9, 5, 7))).toBe('marblerun-20261213-090507.webm');
+});
+it('[REQ-RAC-13] paints every frame and stops after stopAfter seconds of frame time, giving the recorded video', ...);
+it('[REQ-RAC-13] paused time neither paints nor counts toward the tail', ...);
+it('[REQ-RAC-13] the sound tracks are recorded with the picture', ...);
+it('[REQ-RAC-14] discard stops recording and gives no video', ...);
+it('[REQ-RAC-12] cannot record without MediaRecorder, captureStream or a usable type', ...);
+
+// tests/app/saveVideo.test.ts
+it('[REQ-RAC-14] on a touch phone that can share files, opens the share sheet with the video', ...);
+it('[REQ-RAC-14] cancelling the share sheet does nothing', ...);   // AbortError → download しない
+it('[REQ-RAC-14] if sharing fails, downloads instead', ...);
+it('[REQ-RAC-14] on a PC, downloads the file under its name', ...);
+
+// tests/storage/prefs.test.ts
+it('[REQ-RAC-12] remembers the video switch, off by default', ...);
+it('[REQ-RAC-12] a storage that throws counts as off and does not throw', ...);
+
+// tests/audio/sound.test.ts
+it('[REQ-RAC-13] recordingStream taps the output after unlock, the same stream every time, null before unlock or without support', ...);
+
+// 描画（カウントダウン）
+it('[REQ-RAC-12] the countdown digit is drawn in the middle of the screen', ...); // fillText('3', 幅/2, 高さ/2)、countdown なしなら数字を描かない
+```
+
+- [ ] **Step 2: 失敗を確認** — 上のテストファイルを `npx vitest run` / Expected: FAIL
+
+- [ ] **Step 3: 実装する** — Interfaces のとおり。`config.ts` の定数、`COPY` の 2 語と `tests/app/copy.test.ts` の値の確認を足す。技術設計に DES-21 を足す
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` / Expected: すべて成功、trace の gaps 0（DES-21 のモジュールがすべてある）
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(race): add countdown, video frame, recorder, save and the video switch setting"`
+
+---
+
+### Task 23: 動画記録を画面に組み込む
+
+**Traces:** DES-12, DES-14, DES-21, REQ-RAC-12, REQ-RAC-13, REQ-RAC-14
+
+**Files:**
+- Modify: `src/app/editorScreen.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`, `src/app/style.css`
+- Create: `e2e/video.spec.ts`
+- Test: `tests/app/editorScreen.dom.test.ts`, `tests/app/raceScreen.dom.test.ts`, `tests/app/resultOverlay.test.ts`
+
+**Interfaces:**
+- Consumes: Task 22 の Produces すべて、Task 21 の `Scene.hidden`・`Scene.charging`
+- Produces:
+  - コース作りの左の列に「● どうが」（`data-testid="video-toggle"`、`aria-pressed`、ON は class `is-on` で赤い ●、OFF は灰色の ○）。▶ はしらせる のすぐ上（列の下寄せの `margin-top: auto` はこのボタンへ移す）。`canRecord()` が false なら作らない
+  - `showResult(root, entries, handlers, video?: { ready: Promise<Blob | null>; save(blob: Blob): Promise<void> })`。video があれば「どうがを ほぞん」（`data-testid="save-video"`）を出す。ready が Blob で解決するまで disabled、null なら消す。何回でも押せる（もういっかい・なおすの「1回だけ」の対象にしない）
+  - レース画面の進行 `'countdown' | 'running' | 'done'` を e2e ビルドで `setDebug('racePhase', () => phase)` として出す
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/editorScreen.dom.test.ts（MediaRecorder と captureStream はテストの中で差し替える）
+it('[REQ-RAC-12] the video switch toggles, shows its state, and is remembered', ...);
+it('[REQ-RAC-12] there is no video switch where recording is not possible', ...);
+
+// tests/app/raceScreen.dom.test.ts
+it('[REQ-RAC-12] with the switch on, the race counts down 3 seconds before the marbles move', ...);
+// countdown の間は sim.step が呼ばれない（マーブルの位置が変わらない）、3 秒分のフレームの後に running
+it('[REQ-RAC-12] with the switch off, the race starts at once with no recording', ...);
+it('[REQ-RAC-13] recording starts with the countdown and stops 2 seconds after the result appears', ...);
+// 結果は全員の終了から 1.5 秒後のまま。記録の停止は結果から RECORD_TAIL_SECONDS 後。「おわり」でも同じ
+it('[REQ-RAC-13] turning the phone upright pauses the recording, and turning back resumes it', ...);
+it('[REQ-RAC-14] again or leaving throws the recording away; again starts a new one', ...);
+
+// tests/app/resultOverlay.test.ts
+it('[REQ-RAC-14] the save button waits for the video, then saves it each time it is pressed', ...);
+it('[REQ-RAC-14] the save button goes away when there is no video', ...);
+it('[REQ-RAC-14] without a video there is no save button', ...);
+```
+
+`e2e/video.spec.ts`（記録できないブラウザでは「どうが」ボタンが出ないことを確かめて skip する）:
+
+```ts
+test('[REQ-RAC-12][REQ-RAC-13][REQ-RAC-14] record a race: switch on, count down, finish, save as a file', ...);
+// ボタンを押す → 再読み込みしても ON → はしらせる → racePhase が countdown → running → 「おわり」→ save-video が押せるようになる
+// → navigator.canShare を undefined にした状態で押すと download が起き、suggestedFilename が /^marblerun-\d{8}-\d{6}\.(mp4|webm)$/
+test('[REQ-RAC-14] on a phone that can share files, saving opens the share sheet with the video', ...);
+// addInitScript で navigator.canShare / share を差し替え、share に渡った File の名前と type を確かめる
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app` / Expected: 新しいテストが FAIL
+
+- [ ] **Step 3: 実装する** — DES-12・DES-14（改訂2）のとおり。記録は `new RaceRecorder({ size: videoSize(画面), paint: (c, size) => drawVideoFrame(c, レースの canvas, size, { finished: ゴールした色の列, result: 結果 or null }), audio: ctx.sound.recordingStream() })`。結果を出したら `stopAfter(RECORD_TAIL_SECONDS)`、保存は `saveVideo(blob, videoFileName(recorder.type, new Date()))`。縦向きで `pause()`、横で `resume()`。もういっかい・なおす・画面を離れるときは `discard()`
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（WebKit で記録できない場合の skip は理由つき）
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(race): record the race to a video with a countdown and save it from the result"`。push は全タスクと最終レビューの後にまとめて行う（push で配信される）

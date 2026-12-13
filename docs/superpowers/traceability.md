@@ -2,7 +2,7 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 60、抜け: 0
+要件: 63、抜け: 0
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@
 | REQ-PRT-04 | くぎ: 自由部品に打つ。打った点で背景に留まり、その点を軸に回転する（シーソー、風車など） | DES-05, DES-09 | 4, 8 | `tests/editor/placement.test.ts`, `tests/editor/store.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `e2e/editor.spec.ts` | - |
 | REQ-PRT-05 | 力を出す部品（固定のみ）: | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-06 | ばね: 触れた物体を強く跳ね返す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
-| REQ-PRT-07 | 大砲: 中に入った物体を砲口の向きへ発射する。向きは回転で変える | DES-06 | 5 | `tests/physics/forces.test.ts`, `tests/render/cannon.test.ts`, `tests/sim/raceSim.test.ts` | - |
+| REQ-PRT-07 | 大砲: 筒のどこかに触れた物体を中に取り込み、0.5 秒ためてから砲口の向きへ発射する。ためている間、物体は見えず、大砲が震える。向きは回転で変える（改訂2） | DES-06 | 5, 21 | `tests/physics/forces.test.ts`, `tests/render/cannon.test.ts`, `tests/sim/raceSim.test.ts` | MC-17 |
 | REQ-PRT-08 | 扇風機: 前方の一定範囲に常に風を出し、範囲内の物体を押す | DES-06 | 5 | `tests/physics/forces.test.ts` | - |
 | REQ-PRT-09 | スタート: 新しいコースの上部中央に最初から1つ置いてある。動かせるが消せない。マーブルはここに並んで出発する | DES-03, DES-07, DES-10 | 2, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/sim/raceSim.test.ts` | - |
 | REQ-PRT-10 | ゴール: 新しいコースではスタートの画面2枚分下に最初から1つ置いてある（改訂1・設計者の判断: 広いコースの底に置くと、最初のレースが長い落下になるため）。動かせるが消せない。マーブルが触れた順に順位が決まる | DES-03, DES-07, DES-10 | 2, 4, 6, 8b, 9 | `tests/editor/store.test.ts`, `tests/model/course.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts` | - |
@@ -60,6 +60,9 @@
 | REQ-RAC-09 | 編集に戻ると、すべての部品は置いた位置に戻る（提案・異論なし） | DES-14 | 16 | `e2e/race.spec.ts` | - |
 | REQ-RAC-10 | 音: ぶつかったときのコツン音、ゴールのファンファーレ（提案・異論なし） | DES-16 | 4, 6, 17, 20 | `tests/audio/sound.test.ts`, `tests/physics/forces.test.ts`, `tests/physics/world.test.ts`, `tests/sim/raceSim.rules.test.ts`, `tests/sim/raceSim.test.ts`, `e2e/editor.spec.ts`, `e2e/race.spec.ts` | MC-04 |
 | REQ-RAC-11 | スピード感: マーブルが転がる速さを感じられることを大事にする（依頼者の要望、改訂1）。速めの物理、なめらかな描画、速さが目に見える表現（流れる背景の模様、マーブルの回転と残像）、進む先を映すカメラで実現する（手段と値は設計者の判断。実機で子どもと調整する） | DES-02, DES-05, DES-06, DES-13, DES-14, DES-15 | 8b, 10, 11, 16 | `tests/physics/speed.test.ts`, `tests/race/camera.test.ts`, `tests/race/loop.test.ts`, `tests/sim/raceSim.test.ts` | MC-13 |
+| REQ-RAC-12 | 動画記録の開始: コース作り画面の「どうが」で記録を ON/OFF できる（ON は次に開いたときも ON のまま）。ON で走らせると、レース画面で 3, 2, 1 を数えてからスタートする。数字は 1 つずつ素早くズームイン・アウトしながら消える。OFF のときは今までどおりすぐスタートする（改訂2） | DES-12, DES-14 | 22, 23 | - | MC-15 |
+| REQ-RAC-13 | 動画記録の範囲: カウントダウンの始まりから、結果画面を出して 2 秒後までを、音つきで 1 本の動画に記録する（全員がゴール・失格した場合も、「おわり」を押した場合も同じ）。動画にはレースの画面、ゴールした順の色の丸、結果（「けっか」と順位の色の列）が映る（改訂2） | DES-14, DES-16 | 22, 23 | - | MC-15, MC-16 |
+| REQ-RAC-14 | 動画の保存: 記録が終わると、結果画面の「どうがを ほぞん」で端末に保存できる。iPhone は共有の画面から写真に、Windows の PC はダウンロードフォルダに入る。保存しないまま「もういっかい」や「なおす」を押すと、その動画は消える（改訂2） | DES-12 | 22, 23 | - | MC-15, MC-16 |
 | REQ-TEC-04 | Web アプリ。ホーム画面に追加でき、オフラインで動く | DES-18 | 18 | `e2e/pwa.spec.ts` | MC-06 |
 | REQ-TEC-05 | 配信: 依頼者の GitHub アカウントの GitHub Pages に、公開 URL で置く（HTTPS）。URL は今後変えない前提 | DES-19 | 19, 20 | - | MC-05 |
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
