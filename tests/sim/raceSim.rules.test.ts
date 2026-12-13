@@ -1,7 +1,7 @@
 // RaceSim の判定ルールを、台本どおりに動く偽の物理世界で確かめる。実物理では作りにくい状況（途中で一瞬だけ動く、同じステップに複数がゴールする）を使うため。
 import { describe, expect, it, vi } from 'vitest';
 import { FIXED_DT, MARBLE_OUT_MARGIN, STUCK_SECONDS, STUCK_SPEED } from '../../src/config';
-import type { MarbleBodyState, PhysicsWorld, StepEvents } from '../../src/physics/world';
+import type { HeldState, MarbleBodyState, PhysicsWorld, StepEvents } from '../../src/physics/world';
 import type { Pose, Vec2 } from '../../src/model/types';
 import { courseBottom } from '../../src/model/course';
 import { RaceSim, type RaceEvent } from '../../src/sim/raceSim';
@@ -42,6 +42,7 @@ class FakeWorld implements PhysicsWorld {
   pose(): Pose | null { return null; }
   bodyType(): null { return null; }
   material(): null { return null; }
+  held(): HeldState { return { cannons: new Map(), marbles: new Set(), parts: new Set() }; }
   dispose(): void { this.disposeCalls++; }
 }
 

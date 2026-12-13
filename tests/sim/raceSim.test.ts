@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FIXED_DT, MARBLE_COUNT, START_POS } from '../../src/config';
+import { CANNON_CHARGE_SECONDS, FIXED_DT, MARBLE_COUNT, START_POS } from '../../src/config';
 import { createCourse } from '../../src/model/course';
 import { initPhysics } from '../../src/physics/rapier';
 import { mulberry32 } from '../../src/sim/rng';
@@ -38,7 +38,7 @@ describe('RaceSim', () => {
     expect(spawnPositions(start, mulberry32(2))).not.toEqual(a);
   });
   it('[REQ-PRT-07][REQ-PHY-05] the race hands its rng to the physics, so cannon shots draw from the race seed', () => {
-    // The start sits above a cannon's intake: the middle marbles drop into it and are fired.
+    // The start sits above a cannon: the middle marbles land on the tube, are taken in, and fired after the charge.
     const base = mulberry32(3); let calls = 0;
     const rng = (): number => { calls += 1; return base(); };
     const sim = new RaceSim(course([force('cannon', 4.5, 6, 0, 'c')]), { rng });
@@ -46,6 +46,34 @@ describe('RaceSim', () => {
     const launches = steps(sim, 240).filter((e) => e.type === 'launch' && e.kind === 'cannon').length;
     expect(launches).toBeGreaterThan(0);
     expect(calls).toBeGreaterThan(afterSpawn);
+  });
+  it('[REQ-PRT-07] a held marble stays running in the race, hidden, at the cannon centre; its launch event comes at the step it is fired', () => {
+    const sim = new RaceSim(course([force('cannon', 4.5, 6, 0, 'c')]), { rng: mulberry32(3) });
+    expect(sim.marbles().every((m) => !m.inCannon)).toBe(true);
+    expect(sim.held()).toEqual({ cannons: new Map(), marbles: new Set(), parts: new Set() });
+    const events: RaceEvent[][] = []; let step = 0;
+    const next = (): void => { step += 1; events[step] = sim.step(); };
+    const launches = (n: number): number => (events[n] ?? []).filter((e) => e.type === 'launch').length;
+
+    while (step < 200 && !sim.marbles().some((m) => m.inCannon)) next();
+    const taken = step; const inside = sim.marbles().filter((m) => m.inCannon);
+    expect(inside.length).toBeGreaterThan(0);
+    for (const m of inside) {
+      expect(m.status).toBe('running');
+      expect([m.x, m.y, m.vx, m.vy].map((n) => +n.toFixed(6))).toEqual([4.5, 6, 0, 0]); // the middle of the tube, not moving
+    }
+    expect(sim.held().marbles).toEqual(new Set(inside.map((m) => m.index)));
+    expect(sim.held().cannons.get('c')).toBe(0);
+
+    const charge = Math.round(CANNON_CHARGE_SECONDS / FIXED_DT);
+    while (step < taken + charge - 1) { next(); expect(launches(step)).toBe(0); }
+    expect(inside.every((m) => sim.marbles()[m.index]!.inCannon)).toBe(true); // still held one step before
+    next();
+    expect(launches(step)).toBe(inside.length); // the launch events come at the step they leave the cannon
+    for (const m of inside) {
+      const now = sim.marbles()[m.index]!;
+      expect(now.inCannon).toBe(false); expect(now.status).toBe('running'); expect(now.vx).toBeGreaterThan(20);
+    }
   });
   it('[REQ-PHY-05] the same seed gives an identical race', () => {
     const c = course([fixed('rect', 4.5, 8, 6, 0.2, 0.3), fixed('circle', 3, 14, 0.8, 0.8)]);

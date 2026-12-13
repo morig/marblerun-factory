@@ -1,4 +1,5 @@
 import {
+  CANNON_CHARGE_SECONDS,
   GHOST_ALPHA,
   GRID_DOT,
   GRID_LINE,
@@ -37,13 +38,14 @@ import {
   type Viewport,
 } from './view';
 
-/** 1個のマーブルの描画指定。trail は古い順の世界座標で、空か省略なら残像なし。 */
+/** 1個のマーブルの描画指定。trail は古い順の世界座標で、空か省略なら残像なし。hidden なら（残像も）描かない（大砲の中にいる）。 */
 export interface MarbleDraw {
   x: number;
   y: number;
   angle: number;
   color: string;
   trail?: Vec2[];
+  hidden?: boolean;
 }
 
 export interface Scene {
@@ -52,6 +54,10 @@ export interface Scene {
   poses?: Map<string, Pose>;
   /** レース中に落ちて消えた部品。描かない。 */
   removed?: Set<string>;
+  /** 大砲がためている部品。描かない。 */
+  hidden?: Set<string>;
+  /** ためている大砲の id → ための進み（0〜1）。ためた時間に比例して大きくなる振れ幅で、筒の向きに震わせて描く。 */
+  charging?: Map<string, number>;
   marbles?: MarbleDraw[];
   ghosts?: Ghost[];
   selection?: Selection | null;
@@ -62,6 +68,21 @@ export interface Scene {
 }
 
 const TAU = 2 * Math.PI;
+
+/**
+ * ためている大砲を筒の向きにずらす量（u。DES-15）。progress はための進み（0〜1）、seconds はためた秒数。
+ * 振れ幅は progress に比例して LOOK.cannon.shake まで大きくなり、毎秒 LOOK.cannon.shakeHz 回振れる。
+ */
+export function cannonShake(progress: number, seconds: number): number {
+  return LOOK.cannon.shake * progress * Math.sin(TAU * LOOK.cannon.shakeHz * seconds);
+}
+
+/** ためている大砲は、筒の向きに cannonShake だけずらした姿にする。 */
+function shaken(part: Part, progress: number | undefined): Part {
+  if (progress === undefined) return part;
+  const u = cannonShake(progress, progress * CANNON_CHARGE_SECONDS);
+  return { ...part, x: part.x + u * Math.cos(part.angle), y: part.y + u * Math.sin(part.angle) };
+}
 
 /** 乱数が常に 0.5 を返すと、出発位置のゆらぎ（±SPAWN_JITTER）がちょうど 0 になる。 */
 const NO_JITTER = (): number => 0.5;
@@ -117,15 +138,15 @@ export class Renderer {
     return box;
   }
 
-  /** 画面に入る部品だけ描く（REQ-ENV-04）。動いている部品は姿勢が変わるので、その場で外接矩形を求める。 */
+  /** 画面に入る部品だけ描く（REQ-ENV-04）。動いている部品は姿勢が変わるので、その場で外接矩形を求める。大砲がためている部品は描かない。 */
   private drawParts(scene: Scene, view: CameraView): void {
     const { ctx, vp, textures } = this;
     for (const part of scene.course.parts) {
-      if (scene.removed?.has(part.id)) continue;
+      if (scene.removed?.has(part.id) || scene.hidden?.has(part.id)) continue;
       const pose = scene.poses?.get(part.id);
       const shown = pose ? withPose(part, pose) : part;
       if (!isOnScreen(pose ? partAabb(shown) : this.boxOf(part), view, vp)) continue;
-      paintPart(ctx, shown, view, vp, textures);
+      paintPart(ctx, shaken(shown, scene.charging?.get(part.id)), view, vp, textures);
     }
   }
 
@@ -167,6 +188,7 @@ export class Renderer {
       p.x >= -radius && p.y >= -radius && p.x <= vp.width + radius && p.y <= vp.height + radius;
 
     for (const m of marbles) {
+      if (m.hidden) continue;
       const trail = m.trail ?? [];
       // 古いほど薄く、小さく。
       trail.forEach((point, i) => {

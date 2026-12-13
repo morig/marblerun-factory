@@ -39,6 +39,16 @@ export interface MarbleBodyState {
   vy: number;
 }
 
+/** 大砲がためている物体（DES-06）。 */
+export interface HeldState {
+  /** 大砲の id → ためている物体のうち最も古いものの進み（0〜1）。 */
+  cannons: Map<string, number>;
+  /** ためているマーブルの番号。 */
+  marbles: Set<number>;
+  /** ためている自由部品の id。 */
+  parts: Set<string>;
+}
+
 export interface PhysicsWorld {
   step(): StepEvents;
   addMarble(index: number, at: Vec2, vel?: Vec2): void;
@@ -50,6 +60,8 @@ export interface PhysicsWorld {
   pose(partId: string): Pose | null;
   bodyType(partId: string): 'fixed' | 'dynamic' | null;
   material(partId: string): { friction: number; restitution: number } | null;
+  /** 大砲がためている物体（見えず、筒の中心にいる）。 */
+  held(): HeldState;
   dispose(): void;
 }
 
@@ -260,6 +272,25 @@ class RapierPhysicsWorld implements PhysicsWorld {
       friction: fromF32(entry.main.friction(), FRICTION),
       restitution: fromF32(entry.main.restitution(), RESTITUTION),
     };
+  }
+
+  held(): HeldState {
+    const held: HeldState = { cannons: new Map(), marbles: new Set(), parts: new Set() };
+    for (const { handle, cannonId, progress } of this.forces.held()) {
+      const owner = this.ownerOfBody(handle);
+      if (!owner) continue; // dispose() のあと
+      if (!held.cannons.has(cannonId)) held.cannons.set(cannonId, progress); // 取り込んだ順なので、最初が最も古い
+      if (owner.kind === 'marble') held.marbles.add(owner.index);
+      else held.parts.add(owner.id);
+    }
+    return held;
+  }
+
+  /** 剛体のハンドルから持ち主（マーブルか部品）を引く。 */
+  private ownerOfBody(handle: number): { kind: 'marble'; index: number } | { kind: 'part'; id: string } | undefined {
+    for (const [index, entry] of this.marbles) if (entry.body.handle === handle) return { kind: 'marble', index };
+    for (const [id, entry] of this.parts) if (entry.body.handle === handle) return { kind: 'part', id };
+    return undefined;
   }
 
   // ---- 1ステップ ----

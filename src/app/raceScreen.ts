@@ -126,7 +126,8 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const alpha = live.isOver() ? 1 : Math.min(1, acc / FIXED_DT);
     drawn = interpolateMarbles(prev, curr, alpha);
     curr.forEach((m, i) => {
-      if (m.status === 'running') trails.push(i, drawn[i], frameDt);
+      // 大砲の中で隠れているマーブルは、残像も消す
+      if (m.status === 'running' && !m.inCannon) trails.push(i, drawn[i], frameDt);
       else trails.clear(i);
       drawn[i].trail = trails.get(i);
     });
@@ -197,7 +198,9 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const poses = sim.partPoses();
     // 落ちて消えた自由部品は、描かない
     const removed = new Set(freeIds.filter((id) => !poses.has(id)));
-    renderer.draw({ course, poses, removed, marbles: drawn, showSpawn: false }, camera.view);
+    // 大砲がためている自由部品は描かず、ためている大砲は震わせる
+    const held = sim.held();
+    renderer.draw({ course, poses, removed, hidden: held.parts, charging: held.cannons, marbles: drawn, showSpawn: false }, camera.view);
   }
 
   /** レースを終えて結果を出す。走っているマーブルは順位なし（REQ-RAC-07, REQ-RAC-08）。 */

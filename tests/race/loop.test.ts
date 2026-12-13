@@ -4,7 +4,7 @@ import { interpolateMarbles, stepsForFrame, TrailBuffer } from '../../src/race/l
 import type { MarbleView } from '../../src/sim/raceSim';
 
 const marble = (over: Partial<MarbleView> = {}): MarbleView => ({
-  index: 0, color: '#e53935', x: 0, y: 0, angle: 0, vx: 0, vy: 0, status: 'running', rank: null, ...over,
+  index: 0, color: '#e53935', x: 0, y: 0, angle: 0, vx: 0, vy: 0, status: 'running', rank: null, inCannon: false, ...over,
 });
 
 describe('stepsForFrame', () => {
@@ -77,6 +77,23 @@ describe('interpolateMarbles', () => {
     );
     expect(out.map((m) => m.color)).toEqual(['#e53935', '#1e88e5']);
     expect(out.map((m) => m.x)).toEqual([0.5, 1]);
+  });
+});
+
+describe('interpolateMarbles and the cannon', () => {
+  it('[REQ-PRT-07] interpolated marbles carry hidden while in a cannon', () => {
+    const a = marble({ index: 0, x: 1 }); const b = marble({ index: 1, color: '#1e88e5', x: 2 });
+    const out = interpolateMarbles([a, b], [{ ...a, inCannon: true }, b], 0.5);
+    expect(out.map((m) => m.hidden)).toEqual([true, false]);
+    // no earlier state: still carried
+    expect(interpolateMarbles([], [marble({ inCannon: true })], 0.5)[0].hidden).toBe(true);
+    expect(interpolateMarbles([], [marble()], 0.5)[0].hidden).toBe(false);
+  });
+
+  it('[REQ-PRT-07] the marble that has just been fired is drawn again, coming out of the tube', () => {
+    const held = marble({ x: 0, inCannon: true }); const fired = marble({ x: 0.9 });
+    const m = interpolateMarbles([held], [fired], 0.5)[0];
+    expect(m.hidden).toBe(false); expect(m.x).toBeCloseTo(0.45, 9);
   });
 });
 

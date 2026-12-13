@@ -28,6 +28,10 @@ export const CANNON_SPEED = 23;
 export const CANNON_COOLDOWN = 0.25;
 export const CANNON_MAX_RADIUS = 0.6;
 export const CANNON_EXIT_GAP = 0.3;
+/** 大砲の取り込みの箱が筒からはみ出す幅（u）。MARBLE_RADIUS より大きく（筒に触れたマーブルの中心は箱に入る）、CANNON_EXIT_GAP より小さい（撃ち出す位置は箱の外）。 */
+export const CANNON_INTAKE_MARGIN = 0.25;
+/** 取り込んでから撃つまでのため（秒）。取り込んだ物体ごとに数える。 */
+export const CANNON_CHARGE_SECONDS = 0.5;
 /**
  * レースでは大砲の弾ごとに、速さを ±CANNON_SPEED_JITTER の範囲で CANNON_SPEED_STEP 刻みにずらす
  * （−3.0%, −2.9%, …, +3.0% の 61 段階から、レースの種で一様に選ぶ）。向きはずらさない。
@@ -134,7 +138,7 @@ export const LOOK = {
   wood: { tilePx: 16, tileU: 0.25, stripeRatio: 0.25 },
   nail: { minPx: 4, radiusU: 0.12, innerRatio: 0.4 },
   spring: { plate: 0.2, base: 0.2, coils: 3, amplitude: 0.35, plateCorner: 0.3, coilPx: 2 },
-  cannon: { corner: 0.3, muzzleInset: 0.15, muzzleWidth: 0.12, muzzleHeight: 0.38, hub: 0.32, hubGap: 0.04 },
+  cannon: { corner: 0.3, muzzleInset: 0.15, muzzleWidth: 0.12, muzzleHeight: 0.38, hub: 0.32, hubGap: 0.04, shake: 0.04, shakeHz: 14 },
   fan: { corner: 0.15, rotor: 0.42, blades: 4, blade: 0.8, bladeGap: 0.2, windRows: [-0.3, 0, 0.3], windDash: [0.3, 0.25], windPx: 1.5, windAlpha: 0.8 },
   marker: { corner: 0.15, iconU: 1, iconMinPx: 12 },
   marble: { minPx: 3, edgeRatio: 0.12, edgeMinPx: 1, streakRadius: 0.55, streakSweep: 0.8 * Math.PI, streakWidth: 0.28 },

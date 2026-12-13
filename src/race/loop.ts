@@ -27,16 +27,18 @@ function shortestTurn(from: number, to: number): number {
 /**
  * 直前と今の物理状態の間を alpha（= acc / FIXED_DT。0〜1）で補間した、描画用のマーブル（REQ-RAC-11）。
  * 位置は線形、角度は近い向きへ回す。直前の状態がないマーブルは今の場所に描く。順序と色は curr のとおり。
+ * 大砲の中にいる（今の状態が inCannon）マーブルは hidden にする。
  */
 export function interpolateMarbles(prev: MarbleView[], curr: MarbleView[], alpha: number): MarbleDraw[] {
   return curr.map((m) => {
     const p = prev[m.index];
-    if (!p) return { x: m.x, y: m.y, angle: m.angle, color: m.color };
+    if (!p) return { x: m.x, y: m.y, angle: m.angle, color: m.color, hidden: m.inCannon };
     return {
       x: p.x + (m.x - p.x) * alpha,
       y: p.y + (m.y - p.y) * alpha,
       angle: p.angle + shortestTurn(p.angle, m.angle) * alpha,
       color: m.color,
+      hidden: m.inCannon,
     };
   });
 }

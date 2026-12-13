@@ -11,7 +11,7 @@ import {
 } from '../config';
 import { courseBottom } from '../model/course';
 import type { Course, Pose, Vec2 } from '../model/types';
-import { buildWorld, type PhysicsWorld } from '../physics/world';
+import { buildWorld, type HeldState, type PhysicsWorld } from '../physics/world';
 import { mulberry32 } from './rng';
 
 export type MarbleStatus = 'running' | 'finished' | 'out' | 'unranked';
@@ -27,6 +27,8 @@ export interface MarbleView {
   vy: number;
   status: MarbleStatus;
   rank: number | null;
+  /** 大砲がためている（走行中のまま。位置は筒の中心、速度は 0。描かない。DES-07）。 */
+  inCannon: boolean;
 }
 
 export type RaceEvent =
@@ -160,6 +162,7 @@ export class RaceSim {
   }
 
   marbles(): MarbleView[] {
+    const inCannon = this.world.held().marbles;
     return this.states.map((s, index) => ({
       index,
       color: MARBLE_COLORS[index],
@@ -170,7 +173,13 @@ export class RaceSim {
       vy: s.vy,
       status: s.status,
       rank: s.rank,
+      inCannon: inCannon.has(index),
     }));
+  }
+
+  /** 大砲がためている物体（世界の答えそのまま）。 */
+  held(): HeldState {
+    return this.world.held();
   }
 
   /** 残っている自由部品の姿勢。 */

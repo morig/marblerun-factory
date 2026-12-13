@@ -2,11 +2,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRaceScreen } from '../../src/app/raceScreen';
 import type { AppContext, Router, Screen } from '../../src/app/router';
-import { FIXED_DT } from '../../src/config';
+import { CANNON_CHARGE_SECONDS, FIXED_DT } from '../../src/config';
+import type { Part } from '../../src/model/types';
 import { initPhysics } from '../../src/physics/rapier';
+import { Renderer, type Scene } from '../../src/render/renderer';
 import { RaceSim } from '../../src/sim/raceSim';
 import { useRecordingCanvas } from '../helpers/canvas';
-import { course } from '../helpers/courses';
+import { course, force, free } from '../helpers/courses';
 
 beforeAll(initPhysics);
 
@@ -46,11 +48,11 @@ function runFrame(now: number): void {
 /** Lets the screen's course load (an awaited repository read) finish. */
 const loaded = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function mountRace() {
+async function mountRace(parts: Part[] = []) {
   const orientation = fakeOrientation();
   vi.stubGlobal('matchMedia', () => orientation.query);
   const steps = vi.spyOn(RaceSim.prototype, 'step');
-  const c = course([], { width: 160, height: 180, start: { x: 80, y: 3 }, goal: { x: 80, y: 170 } });
+  const c = course(parts, { width: 160, height: 180, start: { x: 80, y: 3 }, goal: { x: 80, y: 170 } });
   const ctx = {
     repo: { get: async () => c },
     sound: { unlock: vi.fn(), hit: vi.fn(), chime: vi.fn(), fanfare: vi.fn() },
@@ -166,5 +168,35 @@ describe('the race screen and the phone\'s orientation', () => {
     expect(frames.size).toBe(0);
     expect(canvas.width).toBe(0); // the pixel buffer is let go before the canvas is dropped
     expect(canvas.height).toBe(0);
+  });
+});
+
+describe('the race screen and a cannon that is charging', () => {
+  it('[REQ-PRT-07] a charging cannon is passed shaking, its held marbles are drawn hidden without a trail, and a held part is not drawn', async () => {
+    // The cannon sits under the middle of the start: marbles land on its tube and are taken in; a small free circle drops onto it first.
+    await mountRace([force('cannon', 80, 5.5, 0, 'c'), free('circle', 79.6, 4.55, 0.4, 0.4, 0, [], 'ball')]);
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    const scenes = (): Scene[] => draw.mock.calls.map(([scene]) => scene);
+    let now = 1000;
+    const advance = (frames: number): void => { for (let i = 0; i < frames; i++) { runFrame(now); now += 1000 / 60; } };
+
+    advance(4);
+    expect(scenes().every((scene) => (scene.charging?.size ?? 0) === 0 && (scene.hidden?.size ?? 0) === 0 && scene.marbles?.every((m) => !m.hidden))).toBe(true);
+
+    advance(Math.ceil(CANNON_CHARGE_SECONDS * 60) + 60); // long enough to land, be taken in, charge and fire
+    const charging = scenes().filter((scene) => scene.charging?.has('c'));
+    expect(charging.length).toBeGreaterThan(0);
+    for (const scene of charging) {
+      const progress = scene.charging!.get('c')!;
+      expect(progress).toBeGreaterThanOrEqual(0); expect(progress).toBeLessThan(1);
+    }
+    // while held, a marble is hidden and has no trail; some marble was held at some frame
+    const held = charging.flatMap((scene) => scene.marbles!.filter((m) => m.hidden));
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.every((m) => (m.trail ?? []).length === 0)).toBe(true);
+    // the free circle is held by the cannon too: hidden by id
+    expect(charging.some((scene) => scene.hidden?.has('ball'))).toBe(true);
+    // the charge ends: the circle was fired, and the last scene no longer hides it
+    expect(scenes().at(-1)!.hidden?.has('ball')).toBeFalsy();
   });
 });
