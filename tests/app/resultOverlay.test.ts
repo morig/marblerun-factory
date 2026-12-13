@@ -27,6 +27,9 @@ function pendingVideo() {
   return { video: { ready, save }, finish, save };
 }
 
+/** Lets the promises of a finished save run their follow-up. */
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 const saveButton = (root: HTMLElement): HTMLButtonElement | null => root.querySelector('[data-testid=save-video]');
 
 const buttonNamed = (root: HTMLElement, name: string): HTMLButtonElement =>
@@ -95,16 +98,45 @@ describe('showResult with a recorded video', () => {
     expect(button.disabled).toBe(false);
 
     button.click();
+    await settled();
     button.click();
+    await settled();
     button.click();
-    expect(save).toHaveBeenCalledTimes(3); // as often as it is pressed, each time inside the press itself
+    expect(save).toHaveBeenCalledTimes(3); // as often as it is pressed (one save at a time), each time inside the press itself
     expect(save).toHaveBeenNthCalledWith(1, blob);
     expect(save).toHaveBeenNthCalledWith(3, blob);
+    await settled();
     // saving is not the "only once" kind of button: もういっかい and なおす are still there and still count once
     buttonNamed(root, COPY.again).click();
     expect(handlers.again).toHaveBeenCalledTimes(1);
     button.click();
     expect(save).toHaveBeenCalledTimes(4);
+  });
+
+  it('[REQ-RAC-14] pressing save again while a save is still open does nothing; once it is over the button works again', async () => {
+    const { video, finish, save } = pendingVideo();
+    let finishSave: () => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSave = resolve))); // the share sheet stays open
+    const { root } = setup(entries, video);
+    const blob = new Blob(['video']);
+    finish(blob);
+    await video.ready;
+    const button = saveButton(root)!;
+
+    button.click();
+    button.click(); // a quick double tap by a child: the second must not open a second share
+    button.click();
+    expect(save).toHaveBeenCalledTimes(1);
+    await settled();
+    button.click(); // the sheet is still open
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(false); // the button looks the same: it just waits for the sheet
+
+    finishSave();
+    await settled();
+    button.click();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenNthCalledWith(2, blob);
   });
 
   it('[REQ-RAC-14] the save button goes away when there is no video', async () => {

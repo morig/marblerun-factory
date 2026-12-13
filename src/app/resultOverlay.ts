@@ -35,13 +35,25 @@ export interface ResultVideo {
 
 /**
  * 「どうがを ほぞん」（DES-12, REQ-RAC-14）。動画ができるまでは薄くして押せず、できたら押せる。記録に失敗したら消す。
- * 何回でも押せる。共有の画面（iPhone）は押した操作の中でしか開けないので、できた動画を手元に持っておき、押したらすぐ save を呼ぶ。
+ * 何回でも押せるが、保存が終わる（共有の画面が閉じる・失敗する）までの押しは無視する（素早い 2 度押しで共有の画面が重なり、
+ * 2 度目が失敗してダウンロードになるのを防ぐ）。共有の画面（iPhone）は押した操作の中でしか開けないので、
+ * できた動画を手元に持っておき、押したらすぐ（同じ操作の中で）save を呼ぶ。
  */
 function saveButton(video: ResultVideo): HTMLButtonElement {
   let blob: Blob | null = null;
+  let saving = false;
   const b = button('btn result-btn', COPY.saveVideo, () => {
-    if (blob === null) return;
-    video.save(blob).catch((e: unknown) => console.warn('save video failed', e));
+    if (blob === null || saving) return;
+    saving = true;
+    video.save(blob).then(
+      () => {
+        saving = false;
+      },
+      (e: unknown) => {
+        saving = false;
+        console.warn('save video failed', e);
+      },
+    );
   });
   b.dataset.testid = 'save-video';
   b.disabled = true;

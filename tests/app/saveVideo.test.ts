@@ -62,6 +62,20 @@ describe('saveVideo (DES-21)', () => {
     expect(download).not.toHaveBeenCalled();
   });
 
+  it('[REQ-RAC-14] a share refused because another share sheet is already open (InvalidStateError) does nothing, not a download', async () => {
+    const open = new DOMException('Earlier share has not completed.', 'InvalidStateError');
+    const share = vi.fn<(data: ShareData) => Promise<void>>().mockRejectedValueOnce(open).mockResolvedValue(undefined);
+    const { env, download } = fakeEnv({ share });
+    await expect(saveVideo(video(), NAME, env)).resolves.toBeUndefined();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(download).not.toHaveBeenCalled(); // the sheet that is open is the one the child will use
+    // whatever kind of error object carries the name
+    const plain = Object.assign(new Error('busy'), { name: 'InvalidStateError' });
+    const other = fakeEnv({ share: vi.fn(async () => Promise.reject(plain)) });
+    await saveVideo(video(), NAME, other.env);
+    expect(other.download).not.toHaveBeenCalled();
+  });
+
   it('[REQ-RAC-14] if sharing fails, downloads instead', async () => {
     const blob = video();
     for (const error of [new DOMException('no', 'NotAllowedError'), new TypeError('bad'), 'plain string', undefined]) {

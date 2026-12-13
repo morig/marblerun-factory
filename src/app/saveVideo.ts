@@ -35,14 +35,18 @@ function downloadFile(blob: Blob, fileName: string): void {
   }, DOWNLOAD_REVOKE_MS);
 }
 
-/** 共有の画面を閉じた（キャンセルした）ときのエラーか。 */
+/**
+ * 共有の画面を閉じた（AbortError）か、別の共有の画面がすでに開いている（InvalidStateError。WebKit は共有の最中の 2 度目の share() をこう断る）か。
+ * どちらも、ダウンロードではなく何もしない。
+ */
 function isCancel(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+  const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
+  return name === 'AbortError' || name === 'InvalidStateError';
 }
 
 /**
  * 動画を端末に保存する（DES-21, REQ-RAC-14）。指で触る端末でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。
- * キャンセルされたら何もしない。共有に失敗したときや、PC（マウス）では、fileName でダウンロードする。
+ * キャンセルされたら（共有の画面がすでに開いていて断られたときも）何もしない。共有に失敗したときや、PC（マウス）では、fileName でダウンロードする。
  * 共有の画面は、ボタンを押した操作の中でしか開けないので、押したらすぐに呼ぶこと。ダウンロードに失敗したときは reject する。
  */
 export async function saveVideo(blob: Blob, fileName: string, env: Partial<SaveEnv> = {}): Promise<void> {

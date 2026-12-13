@@ -489,6 +489,9 @@ describe('the race screen and the video recording', () => {
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.size).toBeGreaterThan(0);
     expect(name).toMatch(/^marblerun-\d{8}-\d{6}\.mp4$/);
+    saveButton()!.click(); // a double tap while the first save is still open does not start a second
+    expect(saveVideo).toHaveBeenCalledTimes(1);
+    await flush();
     saveButton()!.click();
     expect(saveVideo).toHaveBeenCalledTimes(2); // and again, as often as it is wanted
   });
