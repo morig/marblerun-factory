@@ -41,6 +41,11 @@ function supporter(Recorder: NonNullable<RecorderEnv['MediaRecorder']>): (type: 
   };
 }
 
+/** 思いがけない失敗の知らせ（ほかの画面と同じ console.warn）。記録はそこで諦めるか、その 1 フレームを飛ばすだけで、アプリは止めない。 */
+function warnFailure(error: unknown): void {
+  console.warn('recording failed', error);
+}
+
 /** VIDEO_TYPES の中で、最初に使えるもの（mp4 が先、なければ webm）。どれも使えなければ null。 */
 export function pickVideoType(isTypeSupported: (type: string) => boolean): string | null {
   return VIDEO_TYPES.find((type) => isTypeSupported(type)) ?? null;
@@ -109,6 +114,8 @@ export class RaceRecorder {
   /** stop() を呼んだ。記録の終わり（stop のイベント）を待っている。 */
   private stopping = false;
   private finished = false;
+  /** paint の失敗をもう知らせた。 */
+  private paintWarned = false;
   private frameId: number | null = null;
   /** 前のフレームの時刻（ms）。止めたあと・始めた直後は null（最初のフレームは時間が進んだことにしない）。 */
   private lastNow: number | null = null;
@@ -128,7 +135,8 @@ export class RaceRecorder {
     }
     try {
       this.setUp(Recorder, opts.audio);
-    } catch {
+    } catch (e) {
+      warnFailure(e);
       this.finish(null);
     }
   }
@@ -160,7 +168,8 @@ export class RaceRecorder {
     this.started = true;
     try {
       this.recorder.start(VIDEO.timesliceMs);
-    } catch {
+    } catch (e) {
+      warnFailure(e);
       this.discard();
       return;
     }
@@ -225,8 +234,10 @@ export class RaceRecorder {
     this.lastNow = now;
     try {
       if (this.context) this.paint(this.context, this.size);
-    } catch {
-      // 1 フレームの描き損ないで、記録もレースも止めない
+    } catch (e) {
+      // 1 フレームの描き損ないで、記録もレースも止めない。毎フレーム出さないよう、知らせるのは最初の 1 回だけ
+      if (!this.paintWarned) warnFailure(e);
+      this.paintWarned = true;
     }
     if (this.tailLeft !== null) {
       this.tailLeft -= seconds;
@@ -248,7 +259,8 @@ export class RaceRecorder {
     }
     try {
       this.recorder?.stop();
-    } catch {
+    } catch (e) {
+      warnFailure(e);
       this.finish(null);
     }
   }

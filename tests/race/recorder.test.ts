@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VIDEO } from '../../src/config';
 import {
   canRecord,
@@ -9,6 +9,13 @@ import {
   videoSize,
   type RecorderEnv,
 } from '../../src/race/recorder';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Keeps a console.warn out of the test output and lets the test look at it. */
+const watchWarnings = () => vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
 const MP4 = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
 const WEBM = 'video/webm;codecs=vp9,opus';
@@ -60,7 +67,7 @@ describe('video types and sizes (DES-21)', () => {
 });
 
 /** What the fakes record. They behave like the real APIs where it matters: MediaRecorder events come later, and stop() delivers the last data first. */
-function setup(options: { supported?: (type: string) => boolean; withAudio?: boolean; setupFails?: 'recorder' | 'context' | 'stream' } = {}) {
+function setup(options: { supported?: (type: string) => boolean; withAudio?: boolean; setupFails?: 'recorder' | 'context' | 'stream'; startFails?: boolean; stopFails?: boolean; paint?: () => void } = {}) {
   const supported = options.supported ?? ((type: string) => type === MP4 || type === WEBM);
   const withAudio = options.withAudio ?? true;
   const setupFails = options.setupFails;
@@ -97,6 +104,7 @@ function setup(options: { supported?: (type: string) => boolean; withAudio?: boo
       recorders.push(this);
     }
     start(...args: unknown[]): void {
+      if (options.startFails) throw new Error('NotSupportedError');
       if (this.state !== 'inactive') throw new Error('InvalidStateError');
       this.state = 'recording';
       this.startArgs = args;
@@ -111,6 +119,7 @@ function setup(options: { supported?: (type: string) => boolean; withAudio?: boo
     }
     /** Like the real one: the last data and then "stop" arrive a moment later, not inside this call. */
     stop(): void {
+      if (options.stopFails && this.state !== 'inactive') throw new Error('stop failed');
       if (this.state === 'inactive') throw new Error('InvalidStateError');
       this.state = 'inactive';
       this.stops++;
@@ -150,7 +159,16 @@ function setup(options: { supported?: (type: string) => boolean; withAudio?: boo
 
   const paints: Array<{ ctx: unknown; size: { width: number; height: number } }> = [];
   const size = { width: 1560, height: 720 };
-  const make = () => new RaceRecorder({ size, paint: (ctx, s) => void paints.push({ ctx, size: s }), audio, env });
+  const make = () =>
+    new RaceRecorder({
+      size,
+      paint: (ctx, s) => {
+        paints.push({ ctx, size: s });
+        options.paint?.();
+      },
+      audio,
+      env,
+    });
   return { make, frame, paints, size, recorders, canvas, canvasStream, videoTrack, audioTrack, audio, createStream, pending, cancelFrame, context, env, FakeMediaRecorder };
 }
 
@@ -184,6 +202,7 @@ describe('RaceRecorder (DES-21)', () => {
   });
 
   it('[REQ-RAC-13] paints every frame and stops after stopAfter seconds of frame time, giving the recorded video', async () => {
+    const warn = watchWarnings();
     const t = setup();
     const recorder = t.make();
     recorder.start();
@@ -217,6 +236,7 @@ describe('RaceRecorder (DES-21)', () => {
     expect(blob!.type).toBe(MP4.toLowerCase()); // the type of a Blob is always lower case
     expect(await blob!.text()).toBe('onefinal'); // the chunks in order, including the last one that comes with stop
     expect(t.videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled(); // an ordinary recording says nothing
   });
 
   it('[REQ-RAC-13] the recorder does not stop before it is asked to', () => {
@@ -421,8 +441,9 @@ describe('RaceRecorder (DES-21)', () => {
     }).not.toThrow();
   });
 
-  it('[REQ-RAC-13] a recorder that cannot be set up gives no video and never throws', async () => {
+  it('[REQ-RAC-13] a recorder that cannot be set up gives no video and never throws, and says why on the console', async () => {
     for (const setupFails of ['recorder', 'context', 'stream'] as const) {
+      const warn = watchWarnings();
       const t = setup({ setupFails });
       let recorder!: RaceRecorder;
       expect(() => (recorder = t.make())).not.toThrow();
@@ -435,7 +456,89 @@ describe('RaceRecorder (DES-21)', () => {
       }).not.toThrow();
       expect(await recorder.done).toBeNull();
       expect(t.pending.size).toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('recording failed', expect.any(Error));
+      if (setupFails === 'recorder') expect(t.videoTrack.stop).toHaveBeenCalledTimes(1); // the picture track made before the failure is let go
+      warn.mockRestore();
     }
+  });
+
+  it('[REQ-RAC-14] a recorder that cannot start gives no video, lets the picture go, and says why on the console', async () => {
+    const warn = watchWarnings();
+    const t = setup({ startFails: true });
+    const recorder = t.make();
+    expect(() => recorder.start()).not.toThrow();
+    expect(await recorder.done).toBeNull();
+    expect(t.pending.size).toBe(0); // no frame loop was left running
+    expect(t.videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('recording failed', expect.any(Error));
+    expect(() => {
+      recorder.pause();
+      recorder.stopAfter(1);
+      recorder.discard();
+    }).not.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('[REQ-RAC-13] a recorder that cannot stop gives no video, ends the recording, and says why on the console', async () => {
+    const warn = watchWarnings();
+    const t = setup({ stopFails: true });
+    const recorder = t.make();
+    recorder.start();
+    t.frame(0);
+    expect(() => recorder.stopAfter(0)).not.toThrow();
+    expect(await recorder.done).toBeNull();
+    expect(t.pending.size).toBe(0);
+    expect(t.videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith('recording failed', expect.any(Error));
+
+    // the same when the tail runs out on a frame
+    const late = setup({ stopFails: true });
+    const other = late.make();
+    other.start();
+    other.stopAfter(0.25);
+    late.frame(0);
+    late.frame(STEP);
+    expect(await other.done).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('[REQ-RAC-13] a frame that fails to paint is skipped: the recording goes on, and the console hears of it once', async () => {
+    const warn = watchWarnings();
+    let failing = true;
+    const t = setup({
+      paint: () => {
+        if (failing) throw new Error('drawImage of an empty canvas');
+      },
+    });
+    const recorder = t.make();
+    recorder.start();
+    for (let i = 0; i < 5; i++) expect(t.frame(i * STEP)).toBe(true); // the loop keeps asking for frames
+    expect(t.paints).toHaveLength(5);
+    expect(t.recorders[0].state).toBe('recording');
+    expect(warn).toHaveBeenCalledTimes(1); // once, not once per frame
+    expect(warn).toHaveBeenCalledWith('recording failed', expect.objectContaining({ message: 'drawImage of an empty canvas' }));
+
+    failing = false;
+    recorder.stopAfter(0.25); // the failed frames did not spoil the time count either
+    t.frame(5 * STEP);
+    t.frame(6 * STEP);
+    expect(t.recorders[0].stops).toBe(1);
+    expect(await recorder.done).toBeInstanceOf(Blob);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('[REQ-RAC-13] a recorder with nothing to record because the browser lacks it says nothing', async () => {
+    const warn = watchWarnings();
+    const t = setup({ supported: () => false });
+    const recorder = t.make();
+    recorder.start();
+    expect(await recorder.done).toBeNull();
+    const none = new RaceRecorder({ size: t.size, paint: () => undefined, audio: null, env: { ...t.env, MediaRecorder: undefined } });
+    expect(await none.done).toBeNull();
+    expect(warn).not.toHaveBeenCalled(); // an environment that cannot record is expected, not a failure
   });
 
   it('[REQ-RAC-13] a recorder with no usable type gives no video', async () => {
