@@ -3,10 +3,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { EditorController, markTile, type TrayItem } from '../../src/editor/controller';
 import { EditorStore } from '../../src/editor/store';
 import { DEFAULT_SIZES } from '../../src/config';
-import type { ShapePart, Vec2 } from '../../src/model/types';
+import type { ForcePart, ShapePart, Vec2 } from '../../src/model/types';
+import { cannonMuzzlePoint } from '../../src/physics/forces';
 import { initPhysics } from '../../src/physics/rapier';
-import type { Renderer, Scene } from '../../src/render/renderer';
-import { course, free } from '../helpers/courses';
+import { cannonPathsFor, type Renderer, type Scene } from '../../src/render/renderer';
+import { course, force, free } from '../helpers/courses';
 
 beforeAll(initPhysics);
 
@@ -175,6 +176,38 @@ describe('a tile drag whose pointer capture is lost', () => {
     controller.dispose();
     canvas.dispatchEvent(pointer('pointerup', 7, at(80, 8)));
     expect(shapes()).toHaveLength(0);
+  });
+});
+
+describe('the cannon path band in the editor', () => {
+  it('[REQ-EDT-09] the editor asks for the bands, and a cannon on the finger or being moved shows its band from where it is now', () => {
+    const { canvas, tray, store, controller, lastScene, at } = setup();
+    dispose = () => controller.dispose();
+    expect(lastScene().cannonPaths).toBe(true);
+    expect(cannonPathsFor(lastScene())).toHaveLength(0); // no cannon yet
+
+    // a cannon pulled out of the tray: one band, from the muzzle of the copy on the finger
+    const cannonTile = tile({ kind: 'cannon' });
+    tray.append(cannonTile.button);
+    cannonTile.child.dispatchEvent(pointer('pointerdown', 7, OVER_TRAY));
+    cannonTile.button.dispatchEvent(pointer('pointermove', 7, at(60, 10)));
+    const pulled = lastScene();
+    expect(pulled.preview?.part.kind).toBe('cannon');
+    expect(cannonPathsFor(pulled).map((p) => p.slow[0])).toEqual([cannonMuzzlePoint(pulled.preview!.part as ForcePart)]);
+    cannonTile.button.dispatchEvent(pointer('pointerup', 7, at(60, 10)));
+    const placed = store.course.parts.find((p) => p.kind === 'cannon') as ForcePart;
+    expect(cannonPathsFor(lastScene()).map((p) => p.slow[0])).toEqual([cannonMuzzlePoint(placed)]);
+
+    // the placed cannon dragged: its original is hidden and not drawn again; the band follows the copy
+    canvas.dispatchEvent(pointer('pointerdown', 8, at(placed.x, placed.y)));
+    canvas.dispatchEvent(pointer('pointermove', 8, at(placed.x + 6, placed.y + 3)));
+    const moving = lastScene();
+    expect(moving.removed?.has(placed.id)).toBe(true);
+    expect(moving.preview?.part.id).toBe(placed.id);
+    expect(moving.preview?.part.x).toBeGreaterThan(placed.x);
+    expect(cannonPathsFor(moving).map((p) => p.slow[0])).toEqual([cannonMuzzlePoint(moving.preview!.part as ForcePart)]);
+    expect(cannonPathsFor(moving)).toHaveLength(1);
+    canvas.dispatchEvent(pointer('pointerup', 8, at(placed.x + 6, placed.y + 3)));
   });
 });
 

@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CANNON_CHARGE_SECONDS, LOOK } from '../../src/config';
-import type { ForcePart } from '../../src/model/types';
-import { cannonShake, Renderer, type MarbleDraw, type Scene } from '../../src/render/renderer';
+import { CANNON_CHARGE_SECONDS, CANNON_PATH, LOOK, MARBLE_RADIUS } from '../../src/config';
+import type { ForcePart, Vec2 } from '../../src/model/types';
+import { cannonMuzzlePoint } from '../../src/physics/forces';
+import { cannonPathsFor, cannonShake, Renderer, type MarbleDraw, type Scene } from '../../src/render/renderer';
 import { drawPartBody, type Textures } from '../../src/render/textures';
-import { viewScale } from '../../src/render/view';
-import { recordingContext, useRecordingCanvas } from '../helpers/canvas';
-import { course, force, free } from '../helpers/courses';
+import { viewScale, worldToScreen } from '../../src/render/view';
+import { cannonPath } from '../../src/sim/ghosts';
+import { recordingContext, useRecordingCanvas, type CanvasCall } from '../helpers/canvas';
+import { course, fixed, force, free } from '../helpers/courses';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -115,5 +117,114 @@ describe('what the renderer leaves out while a cannon holds it', () => {
       expect(at({ charging: new Map([['other', progress]]) })).toEqual(still); // only the cannon that holds something
       expect(at({ charging: new Map([['c', 0]]) })).toEqual(still); // no charge yet: not moving
     }
+  });
+});
+
+describe('the cannon path band (DES-15)', () => {
+  const world = (parts: Parameters<typeof course>[0]) => course(parts, { width: 160, height: 180, start: null, goal: null });
+  const startOf = (path: { slow: Vec2[]; fast: Vec2[] }) => path.slow[0];
+
+  it('[REQ-EDT-09] the editor shows one band per cannon and follows a dragged cannon', () => {
+    const a = force('cannon', 40, 20, 0, 'a');
+    const b = force('cannon', 100, 30, Math.PI, 'b');
+    const c = world([a, b, fixed('rect', 70, 50, 4, 0.4)]);
+
+    const both = cannonPathsFor({ course: c, cannonPaths: true });
+    expect(both.map(startOf)).toEqual([cannonMuzzlePoint(a), cannonMuzzlePoint(b)]);
+    expect(both[0]).toEqual(cannonPath(a, c));
+
+    // off unless asked for: the race never asks
+    expect(cannonPathsFor({ course: c })).toEqual([]);
+    expect(cannonPathsFor({ course: c, cannonPaths: false })).toEqual([]);
+    expect(cannonPathsFor({ course: world([fixed('rect', 70, 50, 4, 0.4)]), cannonPaths: true })).toEqual([]);
+
+    // a cannon being dragged: the original is in removed, the copy on the finger is the preview
+    const dragged = { ...a, x: 60, y: 25, angle: -0.5 };
+    const moving = cannonPathsFor({ course: c, cannonPaths: true, removed: new Set(['a']), preview: { part: dragged, rejected: false } });
+    expect(moving.map(startOf)).toEqual([cannonMuzzlePoint(b), cannonMuzzlePoint(dragged)]);
+    expect(moving.map(startOf)).not.toContainEqual(cannonMuzzlePoint(a));
+    // removed alone drops the cannon, and a preview that is not a cannon adds nothing
+    expect(cannonPathsFor({ course: c, cannonPaths: true, removed: new Set(['a']) }).map(startOf)).toEqual([cannonMuzzlePoint(b)]);
+    const plate = { part: fixed('rect', 20, 20, 2, 0.2, 0, 'p'), rejected: false };
+    expect(cannonPathsFor({ course: c, cannonPaths: true, removed: new Set(['p']), preview: plate })).toHaveLength(2);
+  });
+
+  describe('drawn', () => {
+    const vp = { width: 1600, height: 900 };
+    const view = { cx: 60, cy: 25, zoom: 1 };
+    const scale = viewScale(view, vp);
+    const screen = (points: Vec2[]) => points.map((p) => worldToScreen(p, view, vp));
+
+    /**
+     * The draw calls in order; fill and stroke carry the context settings they were made with.
+     * The recording context keeps no state of its own, so save and restore are done here.
+     */
+    function drawCalls(parts: Parameters<typeof course>[0], scene: Partial<Scene>): CanvasCall[] {
+      const { ctx, calls } = recordingContext();
+      const probe = ctx as unknown as Record<string, unknown>;
+      const keys = ['globalAlpha', 'lineWidth', 'lineCap', 'lineJoin'];
+      Object.assign(probe, { globalAlpha: 1, lineWidth: 1, lineCap: 'butt', lineJoin: 'miter' }); // the canvas defaults
+      const saved: Record<string, unknown>[] = [];
+      probe.save = () => { calls.push({ name: 'save', args: [] }); saved.push(Object.fromEntries(keys.map((k) => [k, probe[k]]))); };
+      probe.restore = () => { calls.push({ name: 'restore', args: [] }); Object.assign(probe, saved.pop()); };
+      for (const name of ['fill', 'stroke']) {
+        probe[name] = () => void calls.push({ name, args: [{ alpha: ctx.globalAlpha, width: ctx.lineWidth, cap: ctx.lineCap, join: ctx.lineJoin }] });
+      }
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+      const renderer = new Renderer(document.createElement('canvas'));
+      renderer.resize(vp, 1);
+      calls.length = 0; // forget the set-up
+      renderer.draw({ course: world(parts), marbles: [{ x: 60, y: 25, angle: 0, color: '#e53935' }], ...scene }, view);
+      return calls;
+    }
+    /** The points a run of moveTo / lineTo calls goes through. */
+    const trace = (calls: CanvasCall[]): Vec2[] =>
+      calls.filter((c) => c.name === 'moveTo' || c.name === 'lineTo').map((c) => ({ x: (c.args as number[])[0], y: (c.args as number[])[1] }));
+
+    it('[REQ-EDT-09] a band is drawn as a filled strip between its edges', () => {
+      const cannon = force('cannon', 56, 22, 0, 'c'); // in view
+      const without = drawCalls([cannon], {});
+      const calls = drawCalls([cannon], { cannonPaths: true });
+      const count = (list: CanvasCall[], name: string) => list.filter((c) => c.name === name).length;
+      expect(count(calls, 'fill')).toBe(count(without, 'fill') + 1);
+      expect(count(calls, 'stroke')).toBe(count(without, 'stroke') + 2);
+
+      // everything else is as before: the band is one block of calls
+      const extra = calls.length - without.length;
+      const at = calls.findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(without[i]));
+      expect(extra).toBeGreaterThan(0);
+      expect(calls.slice(at + extra)).toEqual(without.slice(at));
+      const band = calls.slice(at, at + extra);
+
+      // a polygon along the slow edge and back along the fast edge, translucent; then each edge as a marble-wide line, round at the ends and corners
+      const { slow, fast } = cannonPath(cannon, world([cannon]));
+      const filled = band.findIndex((c) => c.name === 'fill');
+      const first = band.findIndex((c) => c.name === 'stroke');
+      expect(filled).toBeGreaterThan(-1); expect(first).toBeGreaterThan(-1);
+      const polygon = trace(band.slice(0, filled));
+      const expected = screen([...slow, ...[...fast].reverse()]);
+      expect(polygon).toHaveLength(expected.length);
+      polygon.forEach((p, i) => { expect(p.x).toBeCloseTo(expected[i].x, 6); expect(p.y).toBeCloseTo(expected[i].y, 6); });
+      expect(band[filled].args[0]).toMatchObject({ alpha: CANNON_PATH.alpha });
+
+      const strokes = band.map((c, i) => [c, i] as const).filter(([c]) => c.name === 'stroke');
+      expect(strokes).toHaveLength(2);
+      let from = filled + 1;
+      for (const [[stroke, i], edge] of [[strokes[0], slow], [strokes[1], fast]] as const) {
+        expect(stroke.args[0]).toMatchObject({ alpha: CANNON_PATH.alpha, cap: 'round', join: 'round' });
+        expect((stroke.args[0] as { width: number }).width).toBeCloseTo(2 * MARBLE_RADIUS * scale, 9);
+        const line = trace(band.slice(from, i));
+        const want = screen(edge);
+        expect(line).toHaveLength(want.length);
+        line.forEach((p, k) => { expect(p.x).toBeCloseTo(want[k].x, 6); expect(p.y).toBeCloseTo(want[k].y, 6); });
+        from = i + 1;
+      }
+
+      // under the parts and the marbles: the band is finished before the cannon's tube and any marble is drawn
+      const name = (list: CanvasCall[], n: string) => list.findIndex((c) => c.name === n);
+      expect(at + extra).toBeLessThanOrEqual(name(calls, 'roundRect'));
+      expect(at + extra).toBeLessThanOrEqual(name(calls, 'arc'));
+      expect(at).toBeGreaterThan(calls.map((c) => c.name).lastIndexOf('fillRect')); // after the background
+    });
   });
 });

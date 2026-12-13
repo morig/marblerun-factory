@@ -1,5 +1,6 @@
 import {
   CANNON_CHARGE_SECONDS,
+  CANNON_PATH,
   GHOST_ALPHA,
   GRID_DOT,
   GRID_LINE,
@@ -12,9 +13,9 @@ import {
 import type { Selection } from '../editor/store';
 import { courseBounds, findPart } from '../model/course';
 import { localToWorld, partAabb, type Aabb } from '../model/geometry';
-import type { Course, Part, Pose, Vec2 } from '../model/types';
+import type { Course, ForcePart, Part, Pose, Vec2 } from '../model/types';
 import { isMarker } from '../physics/query';
-import type { Ghost } from '../sim/ghosts';
+import { cannonPath, type CannonPath, type Ghost } from '../sim/ghosts';
 import { spawnPositions } from '../sim/raceSim';
 import { handlePositions } from './handles';
 import {
@@ -65,6 +66,21 @@ export interface Scene {
   preview?: { part: Part; rejected: boolean } | null;
   /** 編集中、スタートの中に8色のマーブルを並べて見せる。 */
   showSpawn?: boolean;
+  /** true なら、コースの大砲（removed のものを除く）と preview の大砲の、玉の通り道を帯で描く（コース作りだけ。DES-15）。 */
+  cannonPaths?: boolean;
+}
+
+const isCannon = (part: Part): part is ForcePart => part.kind === 'cannon';
+
+/**
+ * 描く大砲の通り道の一覧（DES-15）。cannonPaths が true のときだけ。コースの大砲のうち removed のもの（ドラッグ中の元の姿）を除き、
+ * preview が大砲ならそれ（指に付いている姿）を足す。
+ */
+export function cannonPathsFor(scene: Scene): CannonPath[] {
+  if (!scene.cannonPaths) return [];
+  const cannons = scene.course.parts.filter((part): part is ForcePart => isCannon(part) && !scene.removed?.has(part.id));
+  if (scene.preview && isCannon(scene.preview.part)) cannons.push(scene.preview.part);
+  return cannons.map((cannon) => cannonPath(cannon, scene.course));
 }
 
 const TAU = 2 * Math.PI;
@@ -121,6 +137,7 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
     drawBackground(ctx, scene.course, view, vp);
+    this.drawCannonPaths(scene, view);
     this.drawParts(scene, view);
     this.drawGhosts(scene, view);
     if (scene.showSpawn) this.drawSpawn(scene.course, view);
@@ -136,6 +153,41 @@ export class Renderer {
       this.boxes.set(part, box);
     }
     return box;
+  }
+
+  /**
+   * 大砲の通り道の帯（REQ-EDT-09）。遅い軌跡を行き、速い軌跡を帰る多角形を半透明で塗り、両端の軌跡を玉の直径の太さで、丸い端・丸い角でなぞる。
+   * 部品とマーブルの下に描く。
+   */
+  private drawCannonPaths(scene: Scene, view: CameraView): void {
+    const paths = cannonPathsFor(scene);
+    if (paths.length === 0) return;
+    const { ctx, vp } = this;
+    const screen = (points: Vec2[]): Vec2[] => points.map((p) => worldToScreen(p, view, vp));
+    const trace = (points: Vec2[]): void => {
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    };
+    ctx.save();
+    ctx.globalAlpha = CANNON_PATH.alpha;
+    ctx.fillStyle = COLORS.cannonPath;
+    ctx.strokeStyle = COLORS.cannonPath;
+    ctx.lineWidth = 2 * MARBLE_RADIUS * viewScale(view, vp);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const path of paths) {
+      const slow = screen(path.slow);
+      const fast = screen(path.fast);
+      ctx.beginPath();
+      trace([...slow, ...[...fast].reverse()]);
+      ctx.closePath();
+      ctx.fill();
+      for (const edge of [slow, fast]) {
+        ctx.beginPath();
+        trace(edge);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   /** 画面に入る部品だけ描く（REQ-ENV-04）。動いている部品は姿勢が変わるので、その場で外接矩形を求める。大砲がためている部品は描かない。 */

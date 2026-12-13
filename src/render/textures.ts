@@ -26,6 +26,7 @@ export const COLORS = {
   springCoil: '#555555',
   cannonTube: '#546e7a',
   cannonEdge: '#263238',
+  cannonPath: '#546e7a',
   fanRotor: '#eceff1',
   fanBlade: '#90a4ae',
   wind: '#90caf9',

@@ -5,7 +5,7 @@ import type { AppContext, Router, Screen } from '../../src/app/router';
 import { CANNON_CHARGE_SECONDS, FIXED_DT } from '../../src/config';
 import type { Part } from '../../src/model/types';
 import { initPhysics } from '../../src/physics/rapier';
-import { Renderer, type Scene } from '../../src/render/renderer';
+import { cannonPathsFor, Renderer, type Scene } from '../../src/render/renderer';
 import { RaceSim } from '../../src/sim/raceSim';
 import { useRecordingCanvas } from '../helpers/canvas';
 import { course, force, free } from '../helpers/courses';
@@ -198,5 +198,13 @@ describe('the race screen and a cannon that is charging', () => {
     expect(charging.some((scene) => scene.hidden?.has('ball'))).toBe(true);
     // the charge ends: the circle was fired, and the last scene no longer hides it
     expect(scenes().at(-1)!.hidden?.has('ball')).toBeFalsy();
+  });
+
+  it('[REQ-EDT-09] the race does not draw the cannon paths', async () => {
+    await mountRace([force('cannon', 80, 5.5, 0, 'c')]);
+    const draw = vi.spyOn(Renderer.prototype, 'draw');
+    for (let i = 0; i < 5; i++) runFrame(1000 + (i * 1000) / 60);
+    expect(draw.mock.calls.length).toBeGreaterThan(0);
+    expect(draw.mock.calls.every(([scene]) => !scene.cannonPaths && cannonPathsFor(scene).length === 0)).toBe(true);
   });
 });

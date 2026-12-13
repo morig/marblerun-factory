@@ -4,6 +4,8 @@ export const SCREEN_W = 16;
 export const SCREEN_H = 9;
 export const GRAVITY = 40;
 export const FIXED_DT = 1 / 120;
+/** Rapier が 1 ステップ（FIXED_DT）を分けて積分する数（numSolverIterations の既定値）。大砲の通り道の軌跡はこの分け方で求める。 */
+export const PHYSICS_SUBSTEPS = 4;
 export const MAX_STEPS_PER_FRAME = 8;
 export const MAX_FRAME_DT = 0.25;
 export const MARBLE_COUNT = 8;
@@ -39,6 +41,11 @@ export const CANNON_CHARGE_SECONDS = 0.5;
  */
 export const CANNON_SPEED_JITTER = 0.03;
 export const CANNON_SPEED_STEP = 0.001;
+/**
+ * 大砲の通り道（コース作りで描く帯。DES-08, DES-15）。seconds は、壁にも落下の線にも届かないときに追う長さ（秒）、
+ * sampleSteps はそのうち何ステップごとに点を残すか、alpha は帯と縁の不透明度。
+ */
+export const CANNON_PATH = { seconds: 4, sampleSteps: 4, alpha: 0.25 } as const;
 export const FAN_RANGE = 4;
 export const FAN_ACCEL = 48;
 export const PART_MIN_SIZE = 0.2;

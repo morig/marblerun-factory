@@ -259,6 +259,7 @@ export class EditorController {
       preview: shown && { part: shown.part, rejected: shown.rejected },
       removed: shown?.hidden ? new Set([shown.hidden]) : undefined,
       showSpawn: true,
+      cannonPaths: true,
     };
     this.renderer.draw(scene, this.current);
     if (this.shake) this.requestDraw(); // 揺れ終わるまで描き続ける
