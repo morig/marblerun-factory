@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppEnv } from '../../src/app/appEnv';
-import { GUIDE_COPY } from '../../src/app/guideCopy';
+import { GUIDE_COPY, GUIDE_COPY_EN, GUIDE_COPY_JA } from '../../src/app/guideCopy';
+import { setLanguage } from '../../src/app/lang';
 import { showInstallGuide } from '../../src/app/installGuide';
 import { captureInstallPrompt } from '../../src/app/installPrompt';
 
@@ -40,6 +41,7 @@ const buttonByText = (text: string) =>
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
+  setLanguage('ja');
   document.body.replaceChildren();
 });
 
@@ -134,7 +136,7 @@ describe('showInstallGuide (DES-22)', () => {
   });
 
   it('[REQ-APP-04] the guide speaks to parents in ordinary Japanese, word for word', () => {
-    expect(GUIDE_COPY).toEqual({
+    expect(GUIDE_COPY_JA).toEqual({
       openButton: 'ホーム画面に追加',
       forParents: 'おうちの方へ',
       title: 'ホーム画面に追加すると、全画面で遊べます',
@@ -153,5 +155,39 @@ describe('showInstallGuide (DES-22)', () => {
       otherMenu: 'ブラウザのメニューから「ホーム画面に追加」を押してください',
       playHere: 'このまま あそぶ',
     });
+  });
+
+  it('[REQ-LNG-03] the English guide, word for word', () => {
+    expect(GUIDE_COPY_EN).toEqual({
+      openButton: 'Add to Home Screen',
+      forParents: 'For parents',
+      title: 'Add to your home screen to play full screen',
+      installButton: 'Add to Home Screen',
+      installed: 'Added! Open "Marble Run" from your home screen',
+      androidMenu: 'In Chrome, tap ⋮ at the top right, then "Add to Home screen" or "Install app"',
+      iosTitle: 'Add this to your Home Screen before you play',
+      iosSteps: [
+        'Tap the Share button (at the top or bottom of the screen; if you can\'t see it, tap "...")',
+        'Tap "Add to Home Screen"',
+        'Tap "Add" at the top right',
+        'Open "Marble Run" from your Home Screen and play',
+      ],
+      iosNote: 'Courses made while trying it out will not carry over.',
+      otherMenu: 'Open your browser menu and tap "Add to Home Screen"',
+      playHere: 'Play in the browser',
+      iosPlayHere: 'Try it out',
+    });
+  });
+
+  it('[REQ-LNG-03] on an English device the iPhone guide reads in English', () => {
+    setLanguage('en');
+    const { show } = open(IOS);
+    show();
+    expect(guide()!.textContent).toContain('For parents');
+    expect(guide()!.textContent).toContain(GUIDE_COPY_EN.iosTitle);
+    const steps = [...document.querySelectorAll('[data-testid="install-steps"] li')].map((li) => li.textContent);
+    expect(steps).toEqual(GUIDE_COPY_EN.iosSteps);
+    expect(document.querySelector('[data-testid="install-note"]')!.textContent).toBe(GUIDE_COPY_EN.iosNote);
+    expect(buttonByText('Try it out')).not.toBeNull();
   });
 });

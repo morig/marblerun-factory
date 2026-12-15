@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { COPY } from '../../src/app/copy';
+import { setLanguage } from '../../src/app/lang';
 import { VIDEO_LAYOUT } from '../../src/config';
 import { COLORS } from '../../src/render/textures';
 import { drawVideoFrame } from '../../src/render/videoFrame';
@@ -82,6 +84,15 @@ describe('drawVideoFrame (DES-21)', () => {
     // one dot per entry, in the order given
     expect(fillColors(calls).filter((c) => entries.some((e) => e.color === c))).toEqual(entries.map((e) => e.color));
     expect(circles(calls)).toHaveLength(entries.length);
+  });
+
+  it('[REQ-LNG-02] the heading in the video follows the language', () => {
+    setLanguage('en');
+    try {
+      expect(texts(frame({ finished: [], result: entries }))[0]).toBe('Results');
+    } finally {
+      setLanguage('ja');
+    }
   });
 
   it('[REQ-RAC-13] the result comes with a dark backdrop over the whole frame, under the panel', () => {

@@ -9,6 +9,7 @@ import { createEditorScreen } from './editorScreen';
 import { keepFullscreen, shouldKeepFullscreen } from './fullscreen';
 import { showInstallGuide } from './installGuide';
 import { captureInstallPrompt } from './installPrompt';
+import { detectLang, setLanguage } from './lang';
 import { createListScreen } from './listScreen';
 import { registerPwa, requestPersistentStorage } from './pwa';
 import { createRaceScreen } from './raceScreen';
@@ -30,6 +31,8 @@ function mountRotateOverlay(): void {
 }
 
 async function main(): Promise<void> {
+  // 言語は何かを描く前に決める。画面は文字を使うたびに COPY から読む（REQ-LNG-01, DES-23）
+  setLanguage(detectLang(navigator.languages, location.search));
   // Chrome は起動のすぐ後にインストールの確認の準備を送ることがあるので、何かを待つ前に受け取る（DES-22）
   const env = detectAppEnv();
   const install = captureInstallPrompt();

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COPY } from '../../src/app/copy';
+import { COPY, COPY_EN } from '../../src/app/copy';
 import { createEditorScreen } from '../../src/app/editorScreen';
+import { setLanguage } from '../../src/app/lang';
 import type { AppContext, Router, Screen } from '../../src/app/router';
 import { RECORD_VIDEO_KEY } from '../../src/config';
 import { initPhysics } from '../../src/physics/rapier';
@@ -28,6 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setLanguage('ja');
   screen?.unmount();
   screen = null;
   vi.restoreAllMocks();
@@ -73,6 +75,17 @@ describe('the editor screen', () => {
     expect(canvas.width).toBe(0);
     expect(canvas.height).toBe(0);
     expect(document.querySelector('.editor-screen')).toBeNull();
+  });
+});
+
+describe('the language of the editor screen', () => {
+  it('[REQ-LNG-02] the tray tabs and the tile names follow the language', async () => {
+    setLanguage('en');
+    await mountEditor();
+    const tabs = [...document.querySelectorAll('.tray-tab')].map((tab) => tab.textContent);
+    expect(tabs).toEqual([COPY_EN.tabFixed, COPY_EN.tabFree, COPY_EN.tabForce]);
+    const tiles = [...document.querySelectorAll('.tile-label')].map((label) => label.textContent);
+    expect(tiles).toEqual([COPY_EN.rect, COPY_EN.circle, COPY_EN.triangle]);
   });
 });
 

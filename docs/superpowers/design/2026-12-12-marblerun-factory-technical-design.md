@@ -303,6 +303,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 ### DES-23 言語（改訂6）
 
 - 要件: REQ-LNG-01, REQ-LNG-02, REQ-LNG-03, REQ-LNG-04, REQ-ENV-01
+- モジュール: `src/app/lang.ts`, `src/app/copy.ts`, `src/app/guideCopy.ts`, `src/app/main.ts`, `vite.config.ts`
 
 - 言語の選び方（REQ-LNG-01。`lang.ts` の `detectLang`）: アドレスの `?lang=en`・`?lang=ja` があればそれ。なければ `navigator.languages` の先頭を小文字にして、`ja` で始まれば日本語、それ以外は英語。空なら日本語。起動のとき、何かを待つ前に 1 回だけ決める（`main.ts`）
 - 文言の表（REQ-LNG-02・03）: `copy.ts` に `COPY_JA`（今までの `COPY` の値。`rotate` だけ「スマホを よこむきに してね」）と `COPY_EN`、`guideCopy.ts` に `GUIDE_COPY_JA` と `GUIDE_COPY_EN`。キーは型で同じに揃える（足りないと `tsc` が落ちる）。`COPY`・`GUIDE_COPY` は今の言語の値が入った 1 つのオブジェクトで、`setLanguage` が中身を入れ替える。読み込んだ直後は日本語（既存のテストは日本語のまま動く）。画面は使うたびに（関数の中で）読む。モジュールの最上位で読むと、日本語のまま固まる

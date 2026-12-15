@@ -14,7 +14,8 @@ import type { AppContext, Route, Router, Screen } from './router';
 type TileName = 'rect' | 'circle' | 'triangle' | 'nail' | 'spring' | 'cannon' | 'fan';
 
 interface TrayTab {
-  label: string;
+  /** タブの名前の COPY のキー。文字は描くときに読む（言語が変わるため。REQ-LNG-02）。 */
+  labelKey: 'tabFixed' | 'tabFree' | 'tabForce';
   /** タブの色（style.css）。うごかない＝石、うごく＝木、ちから＝赤。 */
   tone: 'fixed' | 'free' | 'force';
   tiles: TrayItem[];
@@ -23,7 +24,7 @@ interface TrayTab {
 /** トレイのタブとタイル（DES-12, REQ-EDT-02）。 */
 const TRAY: readonly TrayTab[] = [
   {
-    label: COPY.tabFixed,
+    labelKey: 'tabFixed',
     tone: 'fixed',
     tiles: [
       { kind: 'shape', shape: 'rect', mobility: 'fixed' },
@@ -32,7 +33,7 @@ const TRAY: readonly TrayTab[] = [
     ],
   },
   {
-    label: COPY.tabFree,
+    labelKey: 'tabFree',
     tone: 'free',
     tiles: [
       { kind: 'shape', shape: 'rect', mobility: 'free' },
@@ -41,7 +42,7 @@ const TRAY: readonly TrayTab[] = [
       { kind: 'nail' },
     ],
   },
-  { label: COPY.tabForce, tone: 'force', tiles: [{ kind: 'spring' }, { kind: 'cannon' }, { kind: 'fan' }] },
+  { labelKey: 'tabForce', tone: 'force', tiles: [{ kind: 'spring' }, { kind: 'cannon' }, { kind: 'fan' }] },
 ];
 
 function tileName(item: TrayItem): TileName {
@@ -167,7 +168,7 @@ function buildTray(tray: HTMLElement, locked: () => boolean): void {
     b.className = 'tray-tab';
     b.setAttribute('role', 'tab');
     b.dataset.tone = t.tone;
-    b.textContent = t.label;
+    b.textContent = COPY[t.labelKey];
     b.addEventListener('click', () => {
       if (!locked()) show(i);
     });
