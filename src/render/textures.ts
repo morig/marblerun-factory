@@ -38,6 +38,8 @@ export const COLORS = {
   rejectedEdge: '#e53935',
   fallArrow: '#e53935',
   marbleEdge: 'rgba(0, 0, 0, 0.35)',
+  /** 動画の形と違う横長の絵を収めたときの、上下（左右）の余白。 */
+  videoBars: '#000000',
   marbleStreak: 'rgba(255, 255, 255, 0.9)',
   countdown: '#ffffff',
   countdownEdge: '#263238',

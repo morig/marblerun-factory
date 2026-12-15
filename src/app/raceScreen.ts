@@ -1,11 +1,11 @@
-import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RECORD_TAIL_SECONDS, RESULT_DELAY_SECONDS, START_POS, VIDEO } from '../config';
+import { FIXED_DT, MARBLE_COLORS, MAX_FRAME_DT, RACE_ZOOM, RECORD_TAIL_SECONDS, RESULT_DELAY_SECONDS, START_POS } from '../config';
 import { GestureRecognizer, type GestureIntent, type PointerSample } from '../editor/gestures';
 import { isFree } from '../model/course';
 import type { Course, Vec2 } from '../model/types';
 import { RaceCamera } from '../race/camera';
 import { countdownFrame, countdownSeconds } from '../race/countdown';
 import { interpolateMarbles, stepsForFrame, TrailBuffer } from '../race/loop';
-import { canRecord, RaceRecorder, videoFileName, videoSize, type VideoSize } from '../race/recorder';
+import { canRecord, RaceRecorder, videoFileName, videoSize } from '../race/recorder';
 import { Renderer, type MarbleDraw } from '../render/renderer';
 import { drawVideoFrame } from '../render/videoFrame';
 import { clampView, explorableBounds, type CameraView, type Viewport } from '../render/view';
@@ -18,9 +18,9 @@ import { showResult, type ResultVideo } from './resultOverlay';
 import type { AppContext, Router, Screen } from './router';
 import { saveVideo } from './saveVideo';
 
-/** レースの canvas の形（縦横比）が、動画（size）の形とほぼ同じか。違う形（縦向きのまま・大きさを変える途中）の絵は動画に写さない。 */
-function sameShape(source: { width: number; height: number }, size: VideoSize): boolean {
-  return Math.abs(source.width / source.height / (size.width / size.height) - 1) <= VIDEO.aspectTolerance;
+/** レースの canvas が縦長か。縦向きに回す途中・横に戻した直後（大きさがまだ直っていない）の絵は、動画に写さない。 */
+function portraitShaped(source: { width: number; height: number }): boolean {
+  return source.height > source.width;
 }
 
 /**
@@ -290,9 +290,10 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const made = new RaceRecorder({
       size: videoSize(vp),
       paint: (c, size) => {
-        // 縦向きの間と、canvas の形が動画と合っていない間は、新しい絵を写さない（横に戻った直後は、記録の再開が
-        // ResizeObserver による canvas の大きさ直しより先に来て、縦長の絵を写してしまう）。動画は前の絵のまま続く
-        if (canvas === null || inPortrait() || !sameShape(canvas, size)) return;
+        // 縦向きの間と、canvas が縦長の間は、新しい絵を写さない（横に戻った直後は、記録の再開が ResizeObserver による
+        // canvas の大きさ直しより先に来て、縦長の絵を写してしまう）。動画は前の絵のまま続く。横長なら形が違っても
+        // 写し続ける（Android のブラウザで、レース中の戻るで全画面を抜けたときなど。drawVideoFrame が動画の中に収める）
+        if (canvas === null || inPortrait() || portraitShaped(canvas)) return;
         drawVideoFrame(c, canvas, size, { finished: finishedColors, result: resultEntries });
       },
       audio: ctx.sound.recordingStream(),

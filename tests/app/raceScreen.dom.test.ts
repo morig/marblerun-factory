@@ -518,7 +518,7 @@ describe('the race screen and the video recording', () => {
     expect(copied).toHaveLength(before);
   });
 
-  it('[REQ-RAC-13] the video only takes pictures of about its own shape: a small difference is fine, a window of another shape is not', async () => {
+  it('[REQ-RAC-13] the video keeps taking pictures when the screen becomes another landscape shape, and skips only portrait-shaped ones', async () => {
     const copied: unknown[] = [];
     vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => void copied.push(source));
     await mountRecorded(); // the video is 1600 x 720 (800 x 360 on the screen)
@@ -534,12 +534,17 @@ describe('the race screen and the video recording', () => {
     resize(810, 360); // 1% wider: the same shape for the video
     const same = copied.length;
     expect(copiedAfterFrame()).toBeGreaterThan(same);
-    resize(800, 560); // 800 x 560 is a different shape: skipped
-    const stretched = copied.length;
-    expect(copiedAfterFrame()).toBe(stretched);
-    expect(copiedAfterFrame()).toBe(stretched);
-    resize(800, 360); // back to the shape of the video
-    expect(copiedAfterFrame()).toBeGreaterThan(stretched);
+    // Android's browser leaving full screen (a back gesture mid-race): still landscape, another shape. drawVideoFrame
+    // fits it inside the video, so the video does not freeze on the last picture
+    resize(800, 560);
+    const other = copied.length;
+    expect(copiedAfterFrame()).toBeGreaterThan(other);
+    resize(360, 800); // a portrait-shaped canvas (a resize on the way to portrait): skipped
+    const upright = copied.length;
+    expect(copiedAfterFrame()).toBe(upright);
+    expect(copiedAfterFrame()).toBe(upright);
+    resize(800, 360); // landscape again
+    expect(copiedAfterFrame()).toBeGreaterThan(upright);
   });
 
   it('[REQ-RAC-13] a page that is hidden pauses the recording, and showing it resumes it', async () => {

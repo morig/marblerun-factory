@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { COPY } from '../../src/app/copy';
 import { VIDEO_LAYOUT } from '../../src/config';
+import { COLORS } from '../../src/render/textures';
 import { drawVideoFrame } from '../../src/render/videoFrame';
 import type { RaceResultEntry } from '../../src/sim/raceSim';
 import { recordingContext, type CanvasCall } from '../helpers/canvas';
 
 const size = { width: 1560, height: 720 };
-const source = { name: 'race canvas' } as unknown as CanvasImageSource;
+/** The race canvas: 780 x 360 on the screen, the same shape as the video. */
+const source = { name: 'race canvas', width: 780, height: 360 } as unknown as HTMLCanvasElement;
 
 const entries: RaceResultEntry[] = [
   { marble: 3, color: '#43a047', status: 'finished', rank: 1 },
@@ -155,4 +157,30 @@ describe('drawVideoFrame (DES-21)', () => {
     const order = calls.map((c) => c.name);
     expect(order.indexOf('arc')).toBeLessThan(order.indexOf('fillRect')); // the first arc is the top dot
   });
+
+  it('[REQ-RAC-13] a race canvas of another landscape shape is fitted inside the video with bars, not stretched', () => {
+    // Android's browser left full screen mid-race: the canvas is now wider than the video
+    const wide = { width: 900, height: 330 } as unknown as HTMLCanvasElement;
+    const { ctx, calls } = recordingContext({ snapshot: ['fillStyle'] });
+    drawVideoFrame(ctx, wide, size, { finished: [], result: null });
+    expect(calls.map((c) => c.name)).toEqual(['fillRect', 'drawImage']);
+    expect(calls[0]!.args).toEqual([0, 0, 1560, 720]);
+    expect(calls[0]!.props?.fillStyle).toBe(COLORS.videoBars);
+    const scale = 1560 / 900; // the width decides: 1560 / 900 < 720 / 330
+    const [img, x, y, w, h] = calls[1]!.args as [unknown, number, number, number, number];
+    expect(img).toBe(wide);
+    expect(x).toBeCloseTo(0);
+    expect(w).toBeCloseTo(1560);
+    expect(h).toBeCloseTo(330 * scale);
+    expect(y).toBeCloseTo((720 - 330 * scale) / 2);
+  });
+
+  it('[REQ-RAC-13] a race canvas within 5% of the video shape still fills the whole frame', () => {
+    const near = { width: 800, height: 360 } as unknown as HTMLCanvasElement; // 2.6% wider than 1560 x 720
+    const { ctx, calls } = recordingContext();
+    drawVideoFrame(ctx, near, size, { finished: [], result: null });
+    expect(calls.map((c) => c.name)).toEqual(['drawImage']);
+    expect(calls[0]!.args.slice(1)).toEqual([0, 0, 1560, 720]);
+  });
 });
+

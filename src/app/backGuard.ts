@@ -30,11 +30,14 @@ export class BackGuard {
   constructor(win: GuardWindow, currentHash: () => string) {
     this.win = win;
     this.currentHash = currentHash;
-    this.guarded = isGuard(win.history.state); // 再読み込みでは、印の履歴の上で開くことがある
     this.known = win.history.length;
   }
 
   start(): void {
+    // 再読み込み（アプリの自動更新、端末が戻したタブ）では、印の履歴の上で開くことがある。その下の履歴は前のページの
+    // もので、戻るとページを読み直してしまう。印を消して、次に触れたときにこのページで積み直す
+    if (isGuard(this.win.history.state)) this.win.history.replaceState(null, '', this.currentHash());
+    this.guarded = false;
     this.win.addEventListener('pointerup', this.onTouch, { capture: true });
     this.win.addEventListener('popstate', this.onPopState);
   }

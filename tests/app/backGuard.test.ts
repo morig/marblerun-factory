@@ -7,10 +7,10 @@ import { BackGuard, type GuardWindow } from '../../src/app/backGuard';
  * ahead and adds one; back() moves down and sends popstate; navigate() is a fragment navigation (a new entry, then
  * popstate with a null state, as browsers do when location.hash is set).
  */
-function fakeWindow() {
+function fakeWindow(initial: Array<{ state: unknown; url: string }> = [{ state: null, url: '#/' }]) {
   const target = new EventTarget();
-  const entries: Array<{ state: unknown; url: string }> = [{ state: null, url: '#/' }];
-  let index = 0;
+  const entries = [...initial];
+  let index = entries.length - 1;
   const calls: Array<{ op: 'push' | 'replace'; state: unknown; url: string | undefined }> = [];
   const push = (state: unknown, url: string) => {
     entries.splice(index + 1);
@@ -122,4 +122,21 @@ describe('BackGuard (DES-22)', () => {
     back();
     expect(calls).toHaveLength(1);
   });
+
+  it('[REQ-APP-06] opened again on a guard entry (a reload), it starts over so the next back is still caught', () => {
+    // After a reload (the app's own update, or a tab the phone brought back), the entry below belongs to the old page:
+    // going back to it would load the page again. So the guard is laid anew, by this page.
+    const { win, calls, touch, back, url } = fakeWindow([
+      { state: null, url: '#/' },
+      { state: GUARD, url: '#/edit/a' },
+    ]);
+    new BackGuard(win, () => '#/edit/a').start();
+    expect(calls).toEqual([{ op: 'replace', state: null, url: '#/edit/a' }]);
+    touch();
+    expect(calls.at(-1)).toEqual({ op: 'push', state: GUARD, url: '#/edit/a' });
+    back(); // lands on the entry this page made plain, not on the old page's one
+    expect(calls.at(-1)).toEqual({ op: 'replace', state: null, url: '#/edit/a' });
+    expect(url()).toBe('#/edit/a');
+  });
 });
+

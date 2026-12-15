@@ -1,5 +1,5 @@
 import { COPY } from '../app/copy';
-import { VIDEO_LAYOUT } from '../config';
+import { VIDEO, VIDEO_LAYOUT } from '../config';
 import type { RaceResultEntry } from '../sim/raceSim';
 import { boldFont, COLORS } from './textures';
 
@@ -13,16 +13,28 @@ export interface VideoOverlay {
 
 /**
  * 動画の 1 フレームを描く（DES-21, REQ-RAC-13）。レースの canvas を size に縮小して写し、上辺にゴールした順の色の丸を並べ、
+ * 形（縦横比）が動画と 5% を超えて違う横長の canvas（Android のブラウザで全画面を抜けた・入ったときなど）は、伸ばさずに
+ * 動画の中に収め、余白を黒く塗る。
  * 結果が出ていれば暗い幕と結果（「けっか」と、entries の順の行）を重ねる。長さはすべて size.height に対する割合（VIDEO_LAYOUT）。
  * カウントダウンの数字はレースの canvas に描かれているので、ここでは描かない。
  */
 export function drawVideoFrame(
   ctx: CanvasRenderingContext2D,
-  source: CanvasImageSource,
+  source: CanvasImageSource & { width: number; height: number },
   size: { width: number; height: number },
   overlay: VideoOverlay,
 ): void {
-  ctx.drawImage(source, 0, 0, size.width, size.height);
+  const aspect = source.width / source.height / (size.width / size.height);
+  if (Math.abs(aspect - 1) <= VIDEO.aspectTolerance) {
+    ctx.drawImage(source, 0, 0, size.width, size.height);
+  } else {
+    const scale = Math.min(size.width / source.width, size.height / source.height);
+    const w = source.width * scale;
+    const h = source.height * scale;
+    ctx.fillStyle = COLORS.videoBars;
+    ctx.fillRect(0, 0, size.width, size.height);
+    ctx.drawImage(source, (size.width - w) / 2, (size.height - h) / 2, w, h);
+  }
   drawFinishedDots(ctx, overlay.finished, size.height);
   if (overlay.result !== null) drawResult(ctx, overlay.result, size);
 }
