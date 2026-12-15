@@ -10,7 +10,7 @@
 
 ### DES-01 全体構成
 
-- 要件: REQ-TEC-01, REQ-TEC-06, REQ-GEN-01
+- 要件: REQ-TEC-01, REQ-TEC-06, REQ-GEN-01, REQ-APP-06
 - モジュール: `src/app/main.ts`, `src/app/router.ts`
 
 TypeScript（strict）＋ Vite のシングルページ Web アプリ。フレームワークなし（DOM を直接扱う）。層は次のとおりで、上の層だけが下の層を使う。
@@ -21,7 +21,7 @@ TypeScript（strict）＋ Vite のシングルページ Web アプリ。フレ�
 4. `physics/`（Rapier ラッパー、力部品、形状クエリ）
 5. `model/`（コースのデータと幾何）、`config.ts`（定数）
 
-`model/` `physics/` `sim/` `editor/store.ts` `editor/placement.ts` `editor/gestures.ts` `race/camera.ts` `race/loop.ts` は DOM に触れない純粋なモジュールで、Node 上の Vitest で検証する。画面は3つ（コース一覧、コース作り、レース）＋結果オーバーレイ。`router.ts` が切り替える。レース画面は部品の入力を受け付けない（REQ-GEN-01）。
+`model/` `physics/` `sim/` `editor/store.ts` `editor/placement.ts` `editor/gestures.ts` `race/camera.ts` `race/loop.ts` は DOM に触れない純粋なモジュールで、Node 上の Vitest で検証する。画面は3つ（コース一覧、コース作り、レース）＋結果オーバーレイ。`router.ts` が切り替える。画面を移っても履歴は足さず、URL のハッシュを書き換えるだけにする（改訂4）。ハッシュを手で書き換えたときは、今と違う画面なら開く。端末やブラウザの「戻る」は DES-22 の BackGuard が受け止める。レース画面は部品の入力を受け付けない（REQ-GEN-01）。
 
 ### DES-02 座標系・単位・定数
 
@@ -292,9 +292,10 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 ### DES-22 アプリとして使う（改訂4）
 
 - 要件: REQ-APP-01, REQ-APP-02, REQ-APP-03, REQ-APP-04, REQ-APP-05, REQ-APP-06
-- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `src/app/fullscreen.ts`
+- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `src/app/fullscreen.ts`, `src/app/backGuard.ts`
 
 - どこで開かれたか（`appEnv.ts`）: 起動のときに 1 回だけ、platform（UA に iPhone・iPad・iPod、または Macintosh で指で触れる → ios。Android → android。ほか → other）、phone（`(pointer: coarse)`）、installed（`navigator.standalone`、`(display-mode: standalone)`、`(display-mode: fullscreen)` のどれか）を決める。ブラウザで全画面にしても `display-mode: fullscreen` になるので、判定し直さない。案内と全画面を動かすかは、この判定だけで決める。将来ストアアプリで包んだら、ここで installed とすれば止まる（REQ-TEC-03）
 - 案内（REQ-APP-01〜04。`installGuide.ts`）: phone で installed でないとき（スマホのブラウザ）、開くたびに最初に出す（覚えておかない）。一覧の見出しにも、そのときだけ「ホーム画面に追加」のボタンを置き、押すと案内を開く。文字は `GUIDE_COPY`（おうちの方向け、漢字あり）。Android は、Chrome のインストールの確認を出すボタン。確認の準備（`beforeinstallprompt`）は `installPrompt.ts` が `main.ts` の一番最初で受け取って取っておく（物理の読み込みを待つ間に届くことがある）。確認は 1 回しか出せないので、キャンセルされたら、メニューから追加する手順の文に替える。入れ終わったら（accepted か `appinstalled`）「ホーム画面の「まーぶるらん」から開いてください」。iPhone は手順 3 つ（共有ボタンの絵つき）と、ブラウザで作ったコースはホーム画面版に移らないこと（保存場所が別。REQ-TEC-09）。ほかはメニューの手順。「このまま あそぶ」で閉じる。案内の箱は、横向きの Safari の短い画面では箱の中だけ縦にスクロールする。重なりは「よこに してね」より下
 - 全画面（REQ-APP-05。`fullscreen.ts`）: Android のホーム画面版は、マニフェストの display_override で初めから全画面（DES-18）。Android のブラウザでは、案内の「このまま あそぶ」のタップの中で `requestFullscreen({ navigationUI: 'hide' })` を求め、なれたら `screen.orientation.lock('landscape')`。全画面から抜けたら（戻るのジェスチャーで抜けることが多い）、次の `pointerup` で 1 回求め直す。断られたら、次に触れたときにもう一度。対応しないブラウザでは何も起きない（知らせない）。iPhone のブラウザは動画のほかは全画面にできないので、案内で代える
+- 戻る操作（REQ-APP-06。`backGuard.ts`）: どの画面でも、今の画面の上に印の履歴（`history.state` が `{ marblerunGuard: true }`）を 1 つ積んでおく。戻るで印が消えたら（`popstate`）、URL を今の画面に書き戻して画面は変えない。印は次の `pointerup` で積み直す（Chrome は、指の操作なしで積んだ履歴を戻るで飛ばすため。触れずに 2 回続けて戻ると、2 回目は受け止められない）。ハッシュの書き換えでも `popstate` が来るが、履歴が 1 つ増えているので戻るとは見分けられる（その画面はルーターの `hashchange` が出す）。Android のホーム画面版も戻るでは閉じない（ホームへのジェスチャーで閉じる）
 

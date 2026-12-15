@@ -75,7 +75,7 @@
 | REQ-APP-03 | iPhone の追加: アプリから追加させる仕組みが iPhone にはないので、手順（共有ボタン →「ホーム画面に追加」→「追加」。共有ボタンが見えなければ「…」の中）を絵と文で示す。ブラウザで作ったコースはホーム画面版に移らないことも書く | DES-22 | 24 | `tests/app/appEnv.test.ts`, `tests/app/installGuide.test.ts`, `e2e/install.spec.ts` | MC-20 |
 | REQ-APP-04 | 案内の言葉: 案内はおうちの方向けなので、ふつうの日本語（漢字を含む）で書く。端末のメニューの名前（「ホーム画面に追加」など）と同じ言葉を使うため。子どもが使うホーム画面版には出ないので、REQ-ENV-01 の例外にする（設計者の提案） | DES-22 | 24 | `tests/app/installGuide.test.ts` | MC-20 |
 | REQ-APP-05 | 全画面: Android のホーム画面版は、上の時計の列と下の操作バーも消した全画面で開く。Android のブラウザで「このまま あそぶ」を押すと全画面にし、全画面から抜けたら、次に画面に触れたとき全画面に戻す。iPhone のホーム画面版は今のまま（ブラウザの部分は出ない）。iPhone のブラウザでは全画面にできないので、案内で代える | DES-18, DES-22 | 25 | `tests/app/fullscreen.test.ts`, `e2e/install.spec.ts`, `e2e/pwa.spec.ts` | MC-21 |
-| REQ-APP-06 | 戻る操作を受け止める: どの画面でも、端末やブラウザの「戻る」（Android の戻るジェスチャー・戻るボタン、iPhone Safari の左端からのスワイプ）では画面が変わらず、アプリも閉じない。画面の行き来はアプリの中のボタンだけで行う。Android のホーム画面版は、ホームへ戻るジェスチャーで閉じる（設計者の提案） | DES-22 | 26 | - | MC-20, MC-21 |
+| REQ-APP-06 | 戻る操作を受け止める: どの画面でも、端末やブラウザの「戻る」（Android の戻るジェスチャー・戻るボタン、iPhone Safari の左端からのスワイプ）では画面が変わらず、アプリも閉じない。画面の行き来はアプリの中のボタンだけで行う。Android のホーム画面版は、ホームへ戻るジェスチャーで閉じる（設計者の提案） | DES-01, DES-22 | 26 | `tests/app/backGuard.test.ts`, `tests/app/router.test.ts`, `e2e/back.spec.ts` | MC-20, MC-21 |
 
 ## 抜け
 

@@ -1,6 +1,7 @@
 import type { SoundPlayer } from '../audio/sound';
 import type { Autosaver } from '../storage/autosave';
 import type { CourseRepository } from '../storage/repository';
+import { BackGuard } from './backGuard';
 
 /** URL ハッシュ: `#/`（一覧）、`#/edit/<id>`、`#/race/<id>`。 */
 export type Route =
@@ -59,7 +60,10 @@ export function parseRoute(hash: string): Route {
   return { name: 'list' };
 }
 
-/** ハッシュで画面を切り替える。存在しないコースの画面は開かず、一覧へ戻す。 */
+/**
+ * ハッシュで画面を切り替える。存在しないコースの画面は開かず、一覧へ戻す。
+ * 画面を移っても履歴は足さない（URL は書き換える）。端末やブラウザの「戻る」は BackGuard が受け止める（REQ-APP-06）。
+ */
 export class Router {
   private readonly root: HTMLElement;
   private readonly ctx: AppContext;
@@ -67,6 +71,8 @@ export class Router {
   private current: Screen | null = null;
   /** 最後の切り替えの番号。コースの存在確認を待つ間に別の切り替えが来たら、古いほうを捨てる。 */
   private navigation = 0;
+  /** 今の画面（最後に出すと決めた画面）。 */
+  private route: Route | null = null;
 
   constructor(root: HTMLElement, ctx: AppContext, factories: ScreenFactories) {
     this.root = root;
@@ -74,24 +80,31 @@ export class Router {
     this.factories = factories;
   }
 
+  /** 画面を移る。履歴は足さずに今の履歴の URL を書き換える（BackGuard の印はそのまま）。同じ画面へ移ると出し直す。 */
   go(route: Route): void {
-    const hash = routeToHash(route);
-    if (location.hash === hash) void this.show(route);
-    else location.hash = hash; // hashchange が show を呼ぶ
+    history.replaceState(history.state, '', routeToHash(route));
+    void this.show(route);
   }
 
   start(): void {
-    window.addEventListener('hashchange', () => void this.show(parseRoute(location.hash)));
+    // URL を手で書き換えたとき。今の画面と同じなら何もしない（BackGuard が戻るで URL を書き戻したときに、レースをやり直さない）
+    window.addEventListener('hashchange', () => {
+      const next = parseRoute(location.hash);
+      if (this.route !== null && routeToHash(next) === routeToHash(this.route)) return;
+      void this.show(next);
+    });
+    new BackGuard(window, () => routeToHash(this.route ?? parseRoute(location.hash))).start();
     void this.show(parseRoute(location.hash));
   }
 
   private async show(route: Route): Promise<void> {
     const navigation = ++this.navigation;
+    this.route = route;
     if (route.name !== 'list') {
       const exists = await this.courseExists(route.courseId);
       if (navigation !== this.navigation) return;
       if (!exists) {
-        location.replace(LIST_HASH); // 戻るボタンで存在しない画面へ戻らないよう、履歴を置き換える
+        this.go({ name: 'list' }); // 履歴は書き換えるだけなので、戻るで存在しない画面へは戻らない
         return;
       }
     }
