@@ -171,13 +171,14 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/app/copy.ts`, `src/app/listScreen.ts`, `src/app/editorScreen.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`, `src/app/style.css`
 
 - 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内と一覧の「ホーム画面に追加」で、`guideCopy.ts` の `GUIDE_COPY` に置き、漢字を使う（REQ-APP-04。DES-22）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
+- 言語（改訂6）: `COPY` は、日本語の表 `COPY_JA` と英語の表 `COPY_EN` のうち、今の言語の値が入った 1 つのオブジェクト（DES-23）。日本語はひらがなだけで、例外は縦向きの案内の「スマホ」（カタカナ。REQ-ENV-01）
 - 一覧: 「あたらしく つくる」、番号と横長サムネイル付きのカードを横に並べる、✕ で削除（確認「けしても いい？」）
 - コース作り（横向き。改訂1）: 左の列（上から ＜ もどる、番号、↶ もどす、● どうが、▶ はしらせる）（REQ-EDT-01）、中央に Canvas、右の列にトレイ（上にタブ うごかない / うごく / ちから、その下にタイルを縦に並べる）（REQ-EDT-02）。「のばす」はない
 - レース: 左上に「おわり」、上辺にゴールした順の色の丸の列（途中順位は出さない。REQ-RAC-05）。部品への入力は受け付けない（REQ-GEN-01）
 - 結果: 「けっか」、順位順の色の列（順位なし・失格は後ろに灰色で）、「もういっかい」「なおす」（REQ-RAC-08）
 - 「● どうが」（改訂2。REQ-RAC-12）: 押すたびに ON/OFF が切り替わるボタン。ON は赤い ● と「とる」、OFF は灰色の ○ と「とらない」（「どうが」の下の文字。改訂3。ボタンの名前は「どうが」のままで、ON/OFF は aria-pressed で伝える）。状態は端末に覚えておく（`localStorage`。コースの保存ではないので `CourseRepository` は通さない）。この端末で動画を記録できない（DES-21 の `canRecord()` が false）ときはボタンを出さない
 - 「どうがを ほぞん」（改訂2。REQ-RAC-14）: 動画を記録したレースの結果にだけ出す。記録が終わるまでは「どうがを じゅんびちゅう」と薄く出して押せない（結果のあとの 2 秒の記録と、端末が動画を仕上げる時間。改訂3）。できたら「どうがを ほぞん」にし、文字が短くなってもボタンの幅は変えない（となりのボタンが動かない）。記録に失敗したら消す。保存が終わる（共有の画面が閉じる・失敗する）までの押しは無視し、素早い 2 度押しで共有の画面が重ならないようにする。終わればまた押せる
-- 縦向きでは「よこに してね」を全面に出す（iOS は向きを固定できないため。REQ-ENV-02。改訂1）
+- 縦向きでは「スマホを よこむきに してね」を全面に出す（iOS は向きを固定できないため。REQ-ENV-02。改訂1）
 - 画面の安全領域（iPhone のノッチ等）を CSS の `env(safe-area-inset-*)` で避ける。ページの拡大・スクロールは無効化する
 
 ### DES-13 レースカメラ
@@ -299,3 +300,13 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 全画面（REQ-APP-05。`fullscreen.ts`）: Android のホーム画面版は、マニフェストの display_override で初めから全画面（DES-18）。Android のブラウザでは、案内の「このまま あそぶ」のタップの中で `requestFullscreen({ navigationUI: 'hide' })` を求め、なれたら `screen.orientation.lock('landscape')`。全画面から抜けたら（戻るのジェスチャーで抜けることが多い）、次の `pointerup` で 1 回求め直す。断られたら、次に触れたときにもう一度。対応しないブラウザでは何も起きない（知らせない）。iPhone のブラウザは動画のほかは全画面にできないので、案内で代える
 - 戻る操作（REQ-APP-06。`backGuard.ts`）: どの画面でも、今の画面の上に印の履歴（`history.state` が `{ marblerunGuard: true }`）を 1 つ積んでおく。戻るで印が消えたら（`popstate`）、URL を今の画面に書き戻して画面は変えない。印は次の `pointerup` で積み直す（Chrome は、指の操作なしで積んだ履歴を戻るで飛ばすため。触れずに 2 回続けて戻ると、2 回目は受け止められない）。ハッシュの書き換えでも `popstate` が来るが、履歴が 1 つ増えているので戻るとは見分けられる（その画面はルーターの `hashchange` が出す）。Android のホーム画面版も戻るでは閉じない（ホームへのジェスチャーで閉じる）。再読み込み（自動更新、端末が戻したタブ）で印の履歴の上で開いたときは、印を消して次に触れたときに積み直す（下の履歴は前のページのもので、戻るとページを読み直すため）
 
+### DES-23 言語（改訂6）
+
+- 要件: REQ-LNG-01, REQ-LNG-02, REQ-LNG-03, REQ-LNG-04, REQ-ENV-01
+
+- 言語の選び方（REQ-LNG-01。`lang.ts` の `detectLang`）: アドレスの `?lang=en`・`?lang=ja` があればそれ。なければ `navigator.languages` の先頭を小文字にして、`ja` で始まれば日本語、それ以外は英語。空なら日本語。起動のとき、何かを待つ前に 1 回だけ決める（`main.ts`）
+- 文言の表（REQ-LNG-02・03）: `copy.ts` に `COPY_JA`（今までの `COPY` の値。`rotate` だけ「スマホを よこむきに してね」）と `COPY_EN`、`guideCopy.ts` に `GUIDE_COPY_JA` と `GUIDE_COPY_EN`。キーは型で同じに揃える（足りないと `tsc` が落ちる）。`COPY`・`GUIDE_COPY` は今の言語の値が入った 1 つのオブジェクトで、`setLanguage` が中身を入れ替える。読み込んだ直後は日本語（既存のテストは日本語のまま動く）。画面は使うたびに（関数の中で）読む。モジュールの最上位で読むと、日本語のまま固まる
+- 言語に合わせるもの（REQ-LNG-04。`setLanguage`）: `<html lang>`、`document.title`、`apple-mobile-web-app-title`（iPhone がホーム画面の名前に使う）、`<link rel="manifest">`（英語のときは `manifest.en.webmanifest`）。アプリ名は英語で「Marble Run」
+- 英語のマニフェスト（`vite.config.ts`）: マニフェストの中身を 1 つの定数にし、日本語は VitePWA にそのまま渡す。英語は name・short_name・lang だけ替えて、小さなプラグインが `manifest.en.webmanifest` として出す（precache に入る）。Chrome は link の href が変わると取り直すが、追加の名前が本当に変わるかは実機で確かめる（MC-22・MC-23）
+- 変えないもの: コース・保存データ・動画のファイル名（`marblerun-…`）。言語を変えても同じコースが出る。物理・描画の数字（カウントダウンなど）
+- 英語の言葉: 子ども向けの短い単語。長さは日本語より長くなりやすいので、画面ごとに確かめ、はみ出しは CSS で直す（言葉を変えるときは依頼者に見せる）

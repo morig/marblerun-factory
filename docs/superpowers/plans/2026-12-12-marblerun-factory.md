@@ -14,6 +14,7 @@
 **改訂2（2026-12-13）:** 大砲の取り込み（筒全体）とため、大砲の玉の通り道、レースの動画記録。仕様書 10章 改訂2。Task 21・21b・22・23 を末尾に追加（この順に実行）
 **改訂3（2026-12-13）:** どうがの とる/とらない、レース画角 2 倍、保存ボタンの じゅんびちゅう（計画タスクなし、直接実装）
 **改訂4（2026-12-15）:** ホーム画面への追加の案内・全画面・戻る対策。仕様書 8.7 と 10章 改訂4。Task 24・25・26 を末尾に追加（この順に実行。作業はブランチ `revision-4` で行い、最後に main へマージする）
+**改訂6（2026-12-15）:** 英語版・言語の自動切り替え・縦向きの文言。仕様書 8.8 と 10章 改訂6。Task 27・28・29 を末尾に追加（この順に実行。作業はブランチ `revision-6` で行い、配信の前に依頼者が英語の文言を確認する）
 **Manual checks:** `docs/superpowers/manual-checks.md`
 
 ## トレーサビリティの規則（全タスク共通）
@@ -1973,3 +1974,169 @@ test('[REQ-APP-06] going back during a race does not restart it', ...);
 
 - 最終レビュー（ブランチ全体）のあと、`revision-4` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する（push で配信される）
 - 依頼者に MC-20・MC-21 の実機確認をお願いする
+
+## 改訂6（2026-12-15）: 英語版・言語の自動切り替え・縦向きの文言
+
+仕様書 8.8（REQ-LNG-01〜04）、REQ-ENV-01 の例外、10章 改訂6 を実装する。技術設計の DES-23 には、ファイルを作る Task 28 が「モジュール」の行を足す（先に書くと、ファイルがなくて `trace --strict` が落ちるため）。手動確認 MC-22・MC-23 は先に足してあるので、REQ-LNG-01〜04 は最初から設計・タスク・検証でつながる。Task 27 は日本語の文言の変更だけで、言語の仕組みとは独立。
+
+### 改訂6の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない
+- Global Constraints の「画面の文字はすべて `COPY` から」の `COPY` は、改訂6から「今の言語の値が入った 1 つのオブジェクト」で、中身は日本語の表 `COPY_JA` と英語の表 `COPY_EN`。ひらがなだけの決まりは `COPY_JA` に（例外は `rotate` の「スマホ」だけ）。`COPY`・`GUIDE_COPY` は、モジュールの最上位では読まず、関数の中で読む
+- 言語は `lang.ts` の `Lang = 'ja' | 'en'`。選び方は `detectLang(languages, search)`（`?lang=` が先、次に言語設定の先頭、空なら日本語）
+- `COPY_JA` の `rotate`: `スマホを よこむきに してね`
+- `COPY_EN` の値（そのまま使う。画面で長さを見て、はみ出すものだけ依頼者に見せて直す）:
+  - `appName`: `Marble Run` / `newCourse`: `New` / `deleteConfirm`: `Delete it?` / `delete`: `Delete` / `cancel`: `Cancel` / `back`: `Back` / `undo`: `Undo`
+  - `run`: `Go!` / `tabFixed`: `Still` / `tabFree`: `Moving` / `tabForce`: `Power`
+  - `rect`: `Square` / `circle`: `Circle` / `triangle`: `Triangle` / `nail`: `Nail` / `spring`: `Spring` / `cannon`: `Cannon` / `fan`: `Fan`
+  - `end`: `Done` / `result`: `Results` / `again`: `Again` / `edit`: `Edit` / `rotate`: `Turn your phone sideways`
+  - `video`: `Video` / `videoOn`: `Record` / `videoOff`: `Don't record` / `saveVideo`: `Save video` / `preparingVideo`: `Making the video...`
+- `GUIDE_COPY_EN` の値（そのまま使う）:
+  - `openButton`: `Add to Home Screen` / `forParents`: `For parents` / `title`: `Add to your home screen to play full screen` / `installButton`: `Add to Home Screen`
+  - `installed`: `Added! Open "Marble Run" from your home screen`
+  - `androidMenu`: `In Chrome, tap ⋮ at the top right, then "Add to Home screen" or "Install app"`
+  - `iosTitle`: `Add this to your Home Screen before you play`
+  - `iosSteps`: `['Tap the Share button (at the top or bottom of the screen; if you can\'t see it, tap "...")', 'Tap "Add to Home Screen"', 'Tap "Add" at the top right', 'Open "Marble Run" from your Home Screen and play']`
+  - `iosNote`: `Courses made while trying it out will not carry over.`
+  - `otherMenu`: `Open your browser menu and tap "Add to Home Screen"`
+  - `playHere`: `Play in the browser` / `iosPlayHere`: `Try it out`
+- Playwright の既存の E2E は日本語の画面を前提にしているので、`playwright.config.ts` の `use` に `locale: 'ja-JP'` を入れる（既定の en-US だと英語になる）。英語を見る E2E だけ `test.use({ locale: 'en-US' })`
+
+### 改訂6の Review Focus
+
+- 言語設定が `['en-US', 'ja']`（英語が先で、日本語が 2 番目）: 先頭で決めるので英語。日本語の端末は日本語のまま。言語の情報がない・不明なときは日本語 → Task 28 の `detectLang` テスト
+- 英語の画面に日本語が残る（最上位で `COPY` を読んで日本語のまま固まる、直書き）: 一覧・コース作り・レース・結果・案内の全部で、画面の文字に日本語がない → Task 29 の E2E
+- 英語は長い: 「Don't record」「Turn your phone sideways」などが、左の列・タブ・ボタン・縦向きの全面表示からはみ出さない → Task 29 の E2E（ボタンの `scrollWidth <= clientWidth`）と、画面写真の確認
+- 言語を変えても同じコースが出る: 日本語で作ったコースが `?lang=en` でも並ぶ → Task 29 の E2E
+- 動画の中の見出しが言語に合う（`COPY.result` は描くときに読む） → Task 28 の `videoFrame` テスト
+- ホーム画面のアイコンの名前が英語になるか（iPhone は `apple-mobile-web-app-title`、Android は追加のときのマニフェスト）: 端末ごとの動き → MC-22・MC-23
+
+---
+
+### Task 27: 縦向きの文言を「スマホを よこむきに してね」にする
+
+**Traces:** DES-12, REQ-ENV-01, REQ-ENV-02
+
+**Files:**
+- Modify: `src/app/copy.ts`（`rotate`）, `src/app/style.css`（文字が長くなって収まらないときだけ）, `tests/app/copy.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts`, 技術設計（DES-12 の縦向きの文言）
+- Test: `tests/app/copy.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts`
+
+**Interfaces:**
+- Produces: `COPY.rotate` = `スマホを よこむきに してね`（空白は 分かち書き。ほかの文言と同じ）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/copy.test.ts
+// '[REQ-ENV-01] every UI string is hiragana only' は、例外の語（'スマホ'）を取り除いてから、今までの正規表現で確かめる
+//   const ALLOWED_WORDS = ['スマホ'];  // REQ-ENV-01 の例外（依頼者の指定、改訂6）。増やすときは仕様書も直す
+// '[REQ-ENV-01] has the exact strings the screens use' の rotate を 'スマホを よこむきに してね' に
+```
+
+`e2e/list.spec.ts`・`e2e/race.spec.ts` の `getByText('よこに してね')` を `getByText('スマホを よこむきに してね')` に、race.spec のテスト名も合わせる。
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app/copy.test.ts` / Expected: FAIL（rotate が違う）
+
+- [ ] **Step 3: 実装する** — `COPY.rotate` を替え、`copy.ts` の先頭のコメントに「例外は rotate の『スマホ』だけ」と書く。縦向き（幅 390px）の全面表示に収まるか、`.rotate-overlay` の文字の大きさを画面写真で確かめ、はみ出すときだけ `style.css` を直す。技術設計の DES-12 の「縦向きでは…」を新しい文言にする
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): tell the child to turn the phone sideways, in words"`
+
+### Task 28: 言語の選び方と、英語の文言の表
+
+**Traces:** DES-12, DES-23, REQ-LNG-01, REQ-LNG-02, REQ-LNG-03, REQ-LNG-04, REQ-ENV-01
+
+**Files:**
+- Create: `src/app/lang.ts`, `tests/app/lang.test.ts`
+- Modify: `src/app/copy.ts`, `src/app/guideCopy.ts`, `src/app/main.ts`, `playwright.config.ts`, `tests/app/copy.test.ts`, `tests/app/installGuide.test.ts`, `tests/render/videoFrame.test.ts`, 技術設計（DES-23 に「モジュール」の行）
+- Test: 上の `tests/`
+
+**Interfaces:**
+- Consumes: 既存の `COPY` / `GUIDE_COPY` を読む画面（`listScreen`・`editorScreen`・`raceScreen`・`resultOverlay`・`installGuide`・`videoFrame`・`main`）。読む場所が関数の中かを、`grep -n "COPY" src` で確かめる
+- Produces:
+  - `copy.ts`: `COPY_JA`（今の値。`rotate` は Task 27）、`type CopyKey = keyof typeof COPY_JA`、`COPY_EN: Record<CopyKey, string>`、`COPY: Record<CopyKey, string>`（初期値は `{ ...COPY_JA }`）
+  - `guideCopy.ts`: `GUIDE_COPY_JA`（今の値）、`GUIDE_COPY_EN`（型は同じ形。`iosSteps` は `readonly string[]`）、`GUIDE_COPY`（初期値は `GUIDE_COPY_JA` の複製）
+  - `lang.ts`: `type Lang = 'ja' | 'en'`、`detectLang(languages: readonly string[], search?: string): Lang`、`setLanguage(lang: Lang, doc?: Document): void`、`currentLang(): Lang`
+    - `detectLang`: `search`（`?lang=en` など）の `lang` が `en`・`ja` ならそれ。なければ `languages[0]` を小文字にして `ja` で始まれば `'ja'`、空なら `'ja'`、それ以外 `'en'`
+    - `setLanguage`: `Object.assign` で `COPY`・`GUIDE_COPY` の中身を入れ替える。`doc.documentElement.lang`、`doc.title`（`COPY.appName`）、`<meta name="apple-mobile-web-app-title">` の content を `COPY.appName` にする。何度呼んでもよい
+  - `main.ts`: `main()` の一番最初（`detectAppEnv` より前、何も await しない前）で `setLanguage(detectLang(navigator.languages, location.search))`
+  - `playwright.config.ts`: `use` に `locale: 'ja-JP'`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/lang.test.ts（jsdom）
+it('[REQ-LNG-01] the first language decides: Japanese stays Japanese, every other language gets English', ...);
+// ['ja-JP'], ['ja'], ['JA-jp','en'] → 'ja' / ['en-US','ja'], ['fr-FR'], ['zh-CN'] → 'en'
+it('[REQ-LNG-01] with no language information it stays Japanese', ...);   // [] → 'ja'
+it('[REQ-LNG-01] ?lang=en and ?lang=ja decide for themselves, other values are ignored', ...);
+//  detectLang(['ja'], '?lang=en') → 'en' / detectLang(['en-US'], '?lang=ja') → 'ja' / detectLang(['en-US'], '?lang=xx') → 'en'
+it('[REQ-LNG-02][REQ-LNG-03] setLanguage swaps COPY and GUIDE_COPY, and back', ...);
+//  'en' → COPY.newCourse 'New'、GUIDE_COPY.iosSteps が英語の 4 つ / 'ja' → 日本語に戻る。afterEach で 'ja' に戻す
+it('[REQ-LNG-04] setLanguage sets <html lang>, the page title and the iPhone home screen name', ...);
+//  'en' → lang 'en'、title 'Marble Run'、meta の content 'Marble Run' / 'ja' → 'ja'、'まーぶるらん'
+
+// tests/app/copy.test.ts
+it('[REQ-LNG-02] the English table has the same keys and only plain English', ...);   // キーが COPY_JA と同じ。値は ASCII の英数字・空白・記号だけ（日本語がない）
+it('[REQ-LNG-02] has the exact English strings', ...);   // 上の COPY_EN の全部（依頼者が見る一覧）
+// tests/app/installGuide.test.ts
+it('[REQ-LNG-03] the English guide is word for word, and the iPhone guide shows it', ...);
+//  GUIDE_COPY_EN の全部。setLanguage('en') で iOS の案内を開くと、見出し・4 つの手順・「Try it out」のボタンが英語（afterEach で 'ja' に戻す）
+// tests/render/videoFrame.test.ts
+it('[REQ-LNG-02] the heading in the video follows the language', ...);   // 'en' で fillText に 'Results'
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app/lang.test.ts tests/app/copy.test.ts` / Expected: FAIL（`lang.ts` がない）
+
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり。`COPY_EN` の型が `Record<CopyKey, string>` なので、キーが足りないと `tsc --noEmit` が落ちる。技術設計の DES-23 に「モジュール」の行（`src/app/lang.ts`, `src/app/copy.ts`, `src/app/guideCopy.ts`, `src/app/main.ts`, `vite.config.ts`）を足す。DES-23 の本文・MC-22・MC-23 は計画の時点で足してある（実機の確認は Task 29 のあとでお願いする）
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（E2E は `locale: 'ja-JP'` で日本語のまま通る）
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): pick Japanese or English from the device language, with English words"`
+
+### Task 29: 英語のマニフェストと、英語の画面全体の確認
+
+**Traces:** DES-18, DES-23, REQ-LNG-02, REQ-LNG-03, REQ-LNG-04
+
+**Files:**
+- Create: `e2e/lang.spec.ts`
+- Modify: `vite.config.ts`, `src/app/lang.ts`, `src/app/style.css`（はみ出しを直すときだけ）, `e2e/pwa.spec.ts`, 技術設計（DES-18 に英語のマニフェストを 1 行）
+- Test: `e2e/lang.spec.ts`, `e2e/pwa.spec.ts`
+
+**Interfaces:**
+- Consumes: Task 28 の `setLanguage`、`COPY_EN`、`GUIDE_COPY_EN`
+- Produces:
+  - `vite.config.ts`: マニフェストの中身を 1 つの定数にし、日本語は `VitePWA({ manifest })` にそのまま渡す。英語は `name`・`short_name`（`Marble Run`）と `lang: 'en'` だけ替えた同じ中身を、小さな Vite プラグイン（`generateBundle` で `this.emitFile`）が `manifest.en.webmanifest` として出す
+  - `lang.ts` の `setLanguage`: `<link rel="manifest">` があれば、href の最後の名前を `manifest.en.webmanifest`（英語）・`manifest.webmanifest`（日本語）にする。link がなければ何もしない
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// e2e/lang.spec.ts（ほかの E2E と同じく ./fixtures の test。案内は @playwright/test から直接）
+test.use({ locale: 'en-US' });
+test('[REQ-LNG-01] an English device gets English, and ?lang=ja brings Japanese back', ...);
+//  一覧に 'New'、html の lang が 'en'。`./?lang=ja` で 'あたらしく つくる'、lang 'ja'
+test('[REQ-LNG-04] the page and the manifest are named Marble Run', ...);
+//  title 'Marble Run'、link[rel=manifest] の href が manifest.en.webmanifest で終わり、その中身が name・short_name 'Marble Run'、lang 'en'、icons・display・start_url が日本語のマニフェストと同じ
+test('[REQ-LNG-02] the whole flow is English, with no Japanese left and nothing cut off', ...);
+//  一覧 → コース作り → レース → 結果。各画面で body の文字に /[ぁ-んァ-ヶ一-龠]/ がない。結果の見出し 'Results'。各画面のすべての button で scrollWidth <= clientWidth + 1
+test('[REQ-LNG-02] the portrait overlay is English and fits', ...);   // 縦向き 390×844 で 'Turn your phone sideways' が見え、はみ出さない
+test('[REQ-LNG-04] a course made in Japanese is still there in English', ...);
+//  同じ context で、日本語のコースを作ってから `./?lang=en` を開くと一覧に出る
+test('[REQ-LNG-03] on iPhone Safari the guide is English', ...);   // @playwright/test から直接。見出し・4 つの手順・'Try it out'
+// e2e/pwa.spec.ts: '[REQ-LNG-04][REQ-TEC-04] the build also has an English manifest' … manifest.en.webmanifest が取れ、name 'Marble Run'
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx playwright test e2e/lang.spec.ts e2e/pwa.spec.ts` / Expected: FAIL（`manifest.en.webmanifest` がない）
+
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり。E2E が通ったあと、`locale: 'en-US'` で各画面（一覧・コース作り・レース・結果・縦向き・案内）の写真を撮って見て、はみ出し・見切れを `style.css` で直す。言葉を変えないと収まらないときは、変える言葉を ledger に書いて、依頼者に見せる（勝手に変えない）
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): name the app Marble Run in English, with an English manifest, and check the English screens"`
+
+### 改訂6の仕上げ
+
+- 最終レビュー（ブランチ全体）のあと、配信の前に、依頼者に英語の文言の一覧（`COPY_EN`・`GUIDE_COPY_EN`）と、英語の画面写真を見せて確認してもらう。直しがあれば直してから、`revision-6` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する（push で配信される）
+- 依頼者に MC-22・MC-23 の実機確認をお願いする（MC-20・MC-21 も未確認のまま残っている）

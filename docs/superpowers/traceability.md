@@ -2,13 +2,13 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 70、抜け: 0
+要件: 74、抜け: 0
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
 | REQ-GEN-01 | 子どもがやることは2つだけ。1. コースを作る 2. レースを見る（レース中に部品を操作することはない） | DES-01, DES-12, DES-14 | 16 | `e2e/race.spec.ts` | - |
-| REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内（REQ-APP-04、改訂4） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
-| REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `tests/app/raceScreen.dom.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts` | MC-10 |
+| REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし）。例外は 2 つ。ブラウザで開いたときだけ出る、おうちの方向けの案内（REQ-APP-04、改訂4）と、縦向きの案内「スマホを よこむきに してね」の「スマホ」（カタカナ。依頼者の指定、改訂6）。英語のときは、短くやさしい英単語（REQ-LNG-02、改訂6） | DES-12, DES-23 | 13, 27, 28 | `tests/app/copy.test.ts` | - |
+| REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20, 27 | `tests/app/raceScreen.dom.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts` | MC-10, MC-22 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | `e2e/pwa.spec.ts` | MC-01, MC-02 |
 | REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/perf/ghosts.perf.test.ts`, `tests/race/loop.test.ts`, `tests/render/view.test.ts`, `e2e/race.spec.ts` | MC-01 |
 | AG-01 | 操作が細かすぎる、または手順が多すぎて、6歳が自力でコースを作れない | DES-04, DES-11 | 3, 14, 20 | `tests/editor/controller.dom.test.ts`, `tests/editor/gestures.test.ts`, `tests/model/geometry.test.ts`, `tests/render/view.test.ts`, `e2e/editor.spec.ts` | MC-03 |
@@ -76,6 +76,10 @@
 | REQ-APP-04 | 案内の言葉: 案内はおうちの方向けなので、ふつうの日本語（漢字を含む）で書く。端末のメニューの名前（「ホーム画面に追加」など）と同じ言葉を使うため。子どもが使うホーム画面版には出ないので、REQ-ENV-01 の例外にする（設計者の提案） | DES-22 | 24 | `tests/app/installGuide.test.ts` | MC-20 |
 | REQ-APP-05 | 全画面: Android のホーム画面版は、上の時計の列と下の操作バーも消した全画面で開く。Android のブラウザで「このまま あそぶ」を押すと全画面にし、全画面から抜けたら、次に画面に触れたとき全画面に戻す。iPhone のホーム画面版は今のまま（ブラウザの部分は出ない）。iPhone のブラウザでは全画面にできないので、案内で代える | DES-18, DES-22 | 25 | `tests/app/fullscreen.test.ts`, `e2e/install.spec.ts`, `e2e/pwa.spec.ts` | MC-21 |
 | REQ-APP-06 | 戻る操作を受け止める: どの画面でも、端末やブラウザの「戻る」（Android の戻るジェスチャー・戻るボタン、iPhone Safari の左端からのスワイプ）では画面が変わらず、アプリも閉じない。画面の行き来はアプリの中のボタンだけで行う。Android のホーム画面版は、ホームへ戻るジェスチャーで閉じる（設計者の提案）。ただし、画面に触れずに続けて戻ると、2 回目は受け止められない（ブラウザの決まり。触れるたびに受け止め直す。依頼者に説明済み） | DES-01, DES-22 | 26 | `tests/app/backGuard.test.ts`, `tests/app/router.test.ts`, `e2e/back.spec.ts` | MC-20, MC-21 |
+| REQ-LNG-01 | 言語の選び方: 起動のときに 1 回、端末の言語設定（`navigator.languages` の先頭）で決める。先頭が日本語（ja、ja-JP など）なら日本語、それ以外は英語。言語の情報がなければ日本語。国や場所では決めない（日本語の端末を海外へ持っていっても日本語のまま）。切り替えのボタンは付けない。確認用に、アドレスの末尾の `?lang=en`・`?lang=ja` で決められる（設計者の提案） | DES-23 | 28 | - | MC-22, MC-23 |
+| REQ-LNG-02 | 英語の画面: 英語のときは、子どもが見る文字（一覧・コース作り・レース・結果、動画の中の結果の見出し）をすべて英語にする。短くやさしい単語だけを使い、長い文は使わない。絵と数字は変えない。英語の文字が、ボタンや列からはみ出さない | DES-23 | 28, 29 | - | MC-22 |
+| REQ-LNG-03 | 英語の案内: おうちの方向けの案内（ホーム画面に追加）も英語にする。ボタンやメニューの名前は、英語の iPhone・Android の画面の言葉に合わせる（Share、Add to Home Screen、Add、Install app など） | DES-23 | 28, 29 | - | MC-22, MC-23 |
+| REQ-LNG-04 | 名前と保存データ: アプリ名は英語で「Marble Run」（設計者の提案）。ページのタイトル、`<html lang>`、iPhone のホーム画面の名前、マニフェストの名前も、言語に合わせる。コース・保存データ・動画のファイル名は、言語によらず同じ（言語を変えても同じコースが出る） | DES-23 | 28, 29 | - | MC-22, MC-23 |
 
 ## 抜け
 
