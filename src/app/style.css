@@ -356,6 +356,11 @@ body {
   font-size: 12px;
 }
 
+/* 英語の「Recording」は 12px だと 72px の幅の 95% を使う。字の幅が違う端末でも切れないよう、英語のときだけ 11px（幅の 9 割以下） */
+html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
+  font-size: 11px;
+}
+
 .editor-video.is-on .editor-video-state {
   color: #e53935;
   font-weight: 700;

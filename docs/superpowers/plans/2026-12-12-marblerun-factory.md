@@ -1989,8 +1989,8 @@ test('[REQ-APP-06] going back during a race does not restart it', ...);
   - `appName`: `Marble Run` / `newCourse`: `New` / `deleteConfirm`: `Delete it?` / `delete`: `Delete` / `cancel`: `Cancel` / `back`: `Back` / `undo`: `Undo`
   - `run`: `Go!` / `tabFixed`: `Still` / `tabFree`: `Moving` / `tabForce`: `Power`
   - `rect`: `Rectangle` / `circle`: `Circle` / `triangle`: `Triangle` / `nail`: `Nail` / `spring`: `Spring` / `cannon`: `Cannon` / `fan`: `Fan`
-  - `end`: `Done` / `result`: `Results` / `again`: `Again` / `edit`: `Edit` / `rotate`: `Turn your phone sideways`
-  - `video`: `Video` / `videoOn`: `Record` / `videoOff`: `Don't record` / `saveVideo`: `Save video` / `preparingVideo`: `Making the video...`
+  - `end`: `Done` / `result`: `Results` / `again`: `Again` / `edit`: `Fix up`（Edit から変更。依頼者の選択） / `rotate`: `Turn your phone sideways`
+  - `video`: `Recording` / `videoOn`: `ON` / `videoOff`: `OFF`（Video・Record・Don't record から変更。依頼者の選択） / `saveVideo`: `Save video` / `preparingVideo`: `Making the video...`
 - `GUIDE_COPY_EN` の値（そのまま使う）:
   - `openButton`: `Add to Home Screen` / `forParents`: `For parents` / `title`: `Add to your home screen to play full screen` / `installButton`: `Add to Home Screen`
   - `installed`: `Added! Open "Marble Run" from your home screen`
@@ -2006,7 +2006,7 @@ test('[REQ-APP-06] going back during a race does not restart it', ...);
 
 - 言語設定が `['en-US', 'ja']`（英語が先で、日本語が 2 番目）: 先頭で決めるので英語。日本語の端末は日本語のまま。言語の情報がない・不明なときは日本語 → Task 28 の `detectLang` テスト
 - 英語の画面に日本語が残る（最上位で `COPY` を読んで日本語のまま固まる、直書き）: 一覧・コース作り・レース・結果・案内の全部で、画面の文字に日本語がない → Task 29 の E2E
-- 英語は長い: 「Don't record」「Turn your phone sideways」などが、左の列・タブ・ボタン・縦向きの全面表示からはみ出さない → Task 29 の E2E（ボタンの `scrollWidth <= clientWidth`）と、画面写真の確認
+- 英語は長い: 「Recording」「Turn your phone sideways」などが、左の列・タブ・ボタン・縦向きの全面表示からはみ出さない → Task 29 の E2E（ボタンの `scrollWidth <= clientWidth`）と、画面写真の確認
 - 言語を変えても同じコースが出る: 日本語で作ったコースが `?lang=en` でも並ぶ → Task 29 の E2E
 - 動画の中の見出しが言語に合う（`COPY.result` は描くときに読む） → Task 28 の `videoFrame` テスト
 - ホーム画面のアイコンの名前が英語になるか（iPhone は `apple-mobile-web-app-title`、Android は追加のときのマニフェスト）: 端末ごとの動き → MC-22・MC-23

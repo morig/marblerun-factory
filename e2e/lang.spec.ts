@@ -60,6 +60,49 @@ test.describe('an English device', () => {
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByTestId('result-row')).toHaveCount(8);
     await expect(page.getByText('Results')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fix up' })).toBeVisible();
+    await expectNoJapanese(page);
+    await expectNothingCutOff(page);
+  });
+
+  test('[REQ-LNG-02] the video switch reads Recording ON / OFF, and the video states are English and fit', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page.getByRole('button', { name: 'Go!' })).toBeVisible(); // the editor is up, so a missing switch really is missing
+    const toggle = page.getByTestId('video-toggle');
+    if ((await toggle.count()) === 0) test.skip(true, 'this browser cannot record video, so there is no switch');
+    const state = toggle.locator('.editor-video-state');
+    // the column, down to Go!, stays inside the screen in both states
+    const goFits = async () => {
+      const box = (await page.getByRole('button', { name: 'Go!' }).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    };
+    await expect(toggle).toHaveAccessibleName('Recording');
+    await expect(state).toHaveText('OFF');
+    // "Recording" takes at most 90% of the button's width, so a phone whose font is a little wider still does not cut it
+    const room = await toggle.evaluate((b) => {
+      const range = document.createRange();
+      range.selectNodeContents(b.querySelector('.editor-btn-label')!);
+      return range.getBoundingClientRect().width / b.clientWidth;
+    });
+    expect(room).toBeLessThanOrEqual(0.9);
+    await expectNothingCutOff(page);
+    await goFits();
+    await toggle.click();
+    await expect(state).toHaveText('ON');
+    await expectNoJapanese(page);
+    await expectNothingCutOff(page);
+    await goFits();
+    // run it: the result's save button says it is making the video, then Save video
+    await page.getByRole('button', { name: 'Go!' }).click();
+    await expect.poll(() => page.evaluate(() => (window.__mr as unknown as { racePhase: () => string }).racePhase()), { timeout: 10_000 }).toBe('running');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByTestId('result-row')).toHaveCount(8);
+    const save = page.getByTestId('save-video');
+    await expect(save).toHaveText('Making the video...');
+    await expectNothingCutOff(page);
+    await expect(save).toBeEnabled({ timeout: 15_000 });
+    await expect(save).toHaveText('Save video');
     await expectNoJapanese(page);
     await expectNothingCutOff(page);
   });
