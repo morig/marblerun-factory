@@ -2,9 +2,12 @@ import { SoundPlayer } from '../audio/sound';
 import { initPhysics } from '../physics/rapier';
 import { Autosaver } from '../storage/autosave';
 import { IdbCourseRepository } from '../storage/repository';
+import { detectAppEnv, shouldShowGuide } from './appEnv';
 import { COPY } from './copy';
 import { setDebug } from './debug';
 import { createEditorScreen } from './editorScreen';
+import { showInstallGuide } from './installGuide';
+import { captureInstallPrompt } from './installPrompt';
 import { createListScreen } from './listScreen';
 import { registerPwa, requestPersistentStorage } from './pwa';
 import { createRaceScreen } from './raceScreen';
@@ -26,6 +29,9 @@ function mountRotateOverlay(): void {
 }
 
 async function main(): Promise<void> {
+  // Chrome は起動のすぐ後にインストールの確認の準備を送ることがあるので、何かを待つ前に受け取る（DES-22）
+  const env = detectAppEnv();
+  const install = captureInstallPrompt();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app not found');
 
@@ -33,7 +39,25 @@ async function main(): Promise<void> {
   void requestPersistentStorage();
   await initPhysics();
   const repo = new IdbCourseRepository();
-  const ctx: AppContext = { repo, autosaver: new Autosaver(repo, makeThumbnail), sound: new SoundPlayer() };
+  const offerGuide = shouldShowGuide(env);
+  let guide: { close(): void } | null = null;
+  /** ホーム画面に追加の案内（REQ-APP-01）。開いている間は、もう一度開かない。 */
+  const openGuide = (): void => {
+    if (guide !== null) return;
+    guide = showInstallGuide(document.body, {
+      env,
+      install,
+      onPlayHere: () => {
+        guide = null;
+      },
+    });
+  };
+  const ctx: AppContext = {
+    repo,
+    autosaver: new Autosaver(repo, makeThumbnail),
+    sound: new SoundPlayer(),
+    ...(offerGuide ? { installGuide: openGuide } : {}),
+  };
   setDebug('ctx', ctx);
 
   mountRotateOverlay();
@@ -47,6 +71,8 @@ async function main(): Promise<void> {
     editor: createEditorScreen,
     race: createRaceScreen,
   }).start();
+  // スマホのブラウザで開いたら、開くたびに最初に案内を出す（覚えておかない。REQ-APP-01）
+  if (offerGuide) openGuide();
 }
 
 void main();

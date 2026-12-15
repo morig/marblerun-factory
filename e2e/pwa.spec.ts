@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('[REQ-TEC-04] the manifest is served for a landscape standalone app', async ({ page, request }) => {
   await page.goto('./');

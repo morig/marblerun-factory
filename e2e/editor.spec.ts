@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
 import type { AppContext } from '../src/app/router';
 import type { EditorController } from '../src/editor/controller';
 import type { EditorStore } from '../src/editor/store';

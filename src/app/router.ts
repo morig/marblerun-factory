@@ -19,6 +19,8 @@ export interface AppContext {
   autosaver: Autosaver;
   /** 音（DES-16）。unlock() は「はしらせる」「もういっかい」のタップの中で呼ぶ。 */
   sound: SoundPlayer;
+  /** ホーム画面に追加の案内を開く（DES-22, REQ-APP-01）。スマホのブラウザで開いたときだけある。 */
+  installGuide?: () => void;
 }
 
 export interface ScreenFactories {

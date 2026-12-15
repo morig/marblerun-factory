@@ -2,12 +2,12 @@
 
 このファイルは `npm run trace` が生成する。手で編集しない。
 
-要件: 64、抜け: 0
+要件: 70、抜け: 0
 
 | ID | 要件 | 設計 | タスク | 自動テスト | 手動確認 |
 | --- | --- | --- | --- | --- | --- |
 | REQ-GEN-01 | 子どもがやることは2つだけ。1. コースを作る 2. レースを見る（レース中に部品を操作することはない） | DES-01, DES-12, DES-14 | 16 | `e2e/race.spec.ts` | - |
-| REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
+| REQ-ENV-01 | 利用者: 6歳の子ども。文字はひらがなとアイコンだけを使う（提案・異論なし）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内（REQ-APP-04、改訂4） | DES-12 | 13 | `tests/app/copy.test.ts` | - |
 | REQ-ENV-02 | 端末: スマートフォン、横向きで使う（改訂1） | DES-02, DES-12, DES-18 | 13, 20 | `tests/app/raceScreen.dom.test.ts`, `e2e/list.spec.ts`, `e2e/race.spec.ts` | MC-10 |
 | REQ-ENV-03 | iPhone と Android の両方 | DES-18 | 18, 20 | `e2e/pwa.spec.ts` | MC-01, MC-02 |
 | REQ-ENV-04 | 実際に使う端末: iPhone 14 Pro。これを基準に動作を確認する。Android は同世代の新しめの機種で動けばよい（設計者の判断）。古い機種向けの性能対策は後回しでよい | DES-08, DES-14, DES-15 | 7, 10, 16, 20 | `tests/perf/ghosts.perf.test.ts`, `tests/race/loop.test.ts`, `tests/render/view.test.ts`, `e2e/race.spec.ts` | MC-01 |
@@ -69,7 +69,13 @@
 | REQ-TEC-06 | 言語は TypeScript（設計者の判断） | DES-01 | 1, 20 | - | MC-08 |
 | REQ-TEC-07 | 物理エンジンの条件（設計者の判断）: 積み重ね（ドミノ）が安定する、連続衝突判定で速い物体のすり抜けを防げる、静止した物体のスリープ、回転ジョイント（くぎ）がある。候補は Rapier（2D） | DES-05 | 4 | `tests/physics/world.test.ts` | - |
 | REQ-TEC-08 | コースの保存形式は、将来アカウントでの同期やストアアプリ化に持っていける形にする | DES-03, DES-17 | 2, 12, 20 | `tests/model/course.test.ts`, `tests/storage/autosave.test.ts`, `tests/storage/repository.test.ts` | MC-07 |
-| REQ-TEC-09 | コースの書き出し・読み込みは今回入れない。端末内の保存データは URL ごとに分かれる（iPhone では Safari とホーム画面版でも別になる）ので、将来 URL を変えたりストアアプリ化したりする前に追加する。子どもにはホーム画面版を使ってもらう（設計者の判断） | DES-17 | 20 | - | MC-09 |
+| REQ-TEC-09 | コースの書き出し・読み込みは入れない。ほかの人との共有は考えず、自分の端末で保存して開ければ足りる（依頼者、改訂4）。端末内の保存データは URL ごとに分かれ、iPhone では Safari とホーム画面版でも別になる。これは案内で伝える（REQ-APP-03）。将来ストアアプリにすると、Web 版で作ったコースは移らない。そのときに改めて決める。子どもにはホーム画面版を使ってもらう（設計者の判断） | DES-17 | 20 | - | MC-09 |
+| REQ-APP-01 | ホーム画面に追加の案内: スマホのブラウザで開くと、開くたびに最初に案内を出す。ホーム画面版と PC では出さない。案内は「このまま あそぶ」で閉じて、ブラウザのまま遊べる。一覧画面には、ブラウザで開いているときだけ、案内をもう一度開くボタンを置く | DES-22 | 24 | `tests/app/appEnv.test.ts`, `tests/app/installGuide.test.ts`, `tests/app/listScreen.test.ts`, `e2e/install.spec.ts` | MC-20, MC-21 |
+| REQ-APP-02 | Android の追加: 案内のボタンを 1 回押すと、Chrome のインストールの確認が出る（追加の最後は必ず確認を押す。端末の決まり）。入れ終わったら「ホーム画面のアイコンから開いてください」と出す。確認を出せないとき（すでに入っている、Chrome 以外のブラウザなど）は、ブラウザのメニューから追加する手順を文で示す | DES-22 | 24 | `tests/app/installGuide.test.ts`, `tests/app/installPrompt.test.ts`, `e2e/install.spec.ts` | MC-21 |
+| REQ-APP-03 | iPhone の追加: アプリから追加させる仕組みが iPhone にはないので、手順（共有ボタン →「ホーム画面に追加」→「追加」。共有ボタンが見えなければ「…」の中）を絵と文で示す。ブラウザで作ったコースはホーム画面版に移らないことも書く | DES-22 | 24 | `tests/app/appEnv.test.ts`, `tests/app/installGuide.test.ts`, `e2e/install.spec.ts` | MC-20 |
+| REQ-APP-04 | 案内の言葉: 案内はおうちの方向けなので、ふつうの日本語（漢字を含む）で書く。端末のメニューの名前（「ホーム画面に追加」など）と同じ言葉を使うため。子どもが使うホーム画面版には出ないので、REQ-ENV-01 の例外にする（設計者の提案） | DES-22 | 24 | `tests/app/installGuide.test.ts` | MC-20 |
+| REQ-APP-05 | 全画面: Android のホーム画面版は、上の時計の列と下の操作バーも消した全画面で開く。Android のブラウザで「このまま あそぶ」を押すと全画面にし、全画面から抜けたら、次に画面に触れたとき全画面に戻す。iPhone のホーム画面版は今のまま（ブラウザの部分は出ない）。iPhone のブラウザでは全画面にできないので、案内で代える | DES-22 | 25 | - | MC-21 |
+| REQ-APP-06 | 戻る操作を受け止める: どの画面でも、端末やブラウザの「戻る」（Android の戻るジェスチャー・戻るボタン、iPhone Safari の左端からのスワイプ）では画面が変わらず、アプリも閉じない。画面の行き来はアプリの中のボタンだけで行う。Android のホーム画面版は、ホームへ戻るジェスチャーで閉じる（設計者の提案） | DES-22 | 26 | - | MC-20, MC-21 |
 
 ## 抜け
 

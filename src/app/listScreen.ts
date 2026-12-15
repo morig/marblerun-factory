@@ -1,6 +1,7 @@
 import { createCourse } from '../model/course';
 import type { CourseListItem } from '../storage/repository';
 import { COPY } from './copy';
+import { GUIDE_COPY } from './guideCopy';
 import type { AppContext, Router, Screen } from './router';
 import { makeThumbnail } from './thumbnail';
 
@@ -128,6 +129,14 @@ export function createListScreen(ctx: AppContext, router: Router): Screen {
       newButton = button('btn btn-primary', COPY.newCourse);
       newButton.addEventListener('click', () => void createAndOpen());
       header.append(title, newButton);
+      const installGuide = ctx.installGuide;
+      if (installGuide !== undefined) {
+        // おうちの方向けなので GUIDE_COPY（REQ-APP-04）。ブラウザで開いたときだけ出る
+        const install = button('btn list-install', GUIDE_COPY.openButton);
+        install.dataset.testid = 'open-install-guide';
+        install.addEventListener('click', () => installGuide());
+        newButton.before(install); // 「あたらしく つくる」は右端のまま
+      }
 
       grid = document.createElement('div');
       grid.className = 'course-grid';

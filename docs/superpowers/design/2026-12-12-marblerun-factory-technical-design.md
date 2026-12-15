@@ -170,7 +170,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 要件: REQ-ENV-01, REQ-ENV-02, REQ-EDT-01, REQ-EDT-02, REQ-RAC-05, REQ-RAC-08, REQ-RAC-12, REQ-RAC-14, REQ-GEN-01
 - モジュール: `src/app/copy.ts`, `src/app/listScreen.ts`, `src/app/editorScreen.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`, `src/app/style.css`
 
-- 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
+- 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内と一覧の「ホーム画面に追加」で、`guideCopy.ts` の `GUIDE_COPY` に置き、漢字を使う（REQ-APP-04。DES-22）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
 - 一覧: 「あたらしく つくる」、番号と横長サムネイル付きのカードを横に並べる、✕ で削除（確認「けしても いい？」）
 - コース作り（横向き。改訂1）: 左の列（上から ＜ もどる、番号、↶ もどす、● どうが、▶ はしらせる）（REQ-EDT-01）、中央に Canvas、右の列にトレイ（上にタブ うごかない / うごく / ちから、その下にタイルを縦に並べる）（REQ-EDT-02）。「のばす」はない
 - レース: 左上に「おわり」、上辺にゴールした順の色の丸の列（途中順位は出さない。REQ-RAC-05）。部品への入力は受け付けない（REQ-GEN-01）
@@ -288,3 +288,11 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 記録できるか（`canRecord()`）: `MediaRecorder` と `HTMLCanvasElement.prototype.captureStream` があり、候補の形式のどれかが使えること
 - 保存（REQ-RAC-14）: 指で触る端末（`(pointer: coarse)`）でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。キャンセルなら何もしない（共有の画面がすでに開いていて `InvalidStateError` で断られたときも同じ）。それ以外の失敗や、PC（マウス）ではダウンロード（`<a download>`）。ファイル名は `marblerun-YYYYMMDD-HHMMSS.mp4`（または .webm）
 - 設定（REQ-RAC-12）: 「どうが」の ON/OFF を `localStorage` に覚える。読めない・書けない環境では OFF
+
+### DES-22 アプリとして使う（改訂4）
+
+- 要件: REQ-APP-01, REQ-APP-02, REQ-APP-03, REQ-APP-04, REQ-APP-05, REQ-APP-06
+- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`
+
+- どこで開かれたか（`appEnv.ts`）: 起動のときに 1 回だけ、platform（UA に iPhone・iPad・iPod、または Macintosh で指で触れる → ios。Android → android。ほか → other）、phone（`(pointer: coarse)`）、installed（`navigator.standalone`、`(display-mode: standalone)`、`(display-mode: fullscreen)` のどれか）を決める。ブラウザで全画面にしても `display-mode: fullscreen` になるので、判定し直さない。案内と全画面を動かすかは、この判定だけで決める。将来ストアアプリで包んだら、ここで installed とすれば止まる（REQ-TEC-03）
+- 案内（REQ-APP-01〜04。`installGuide.ts`）: phone で installed でないとき（スマホのブラウザ）、開くたびに最初に出す（覚えておかない）。一覧の見出しにも、そのときだけ「ホーム画面に追加」のボタンを置き、押すと案内を開く。文字は `GUIDE_COPY`（おうちの方向け、漢字あり）。Android は、Chrome のインストールの確認を出すボタン。確認の準備（`beforeinstallprompt`）は `installPrompt.ts` が `main.ts` の一番最初で受け取って取っておく（物理の読み込みを待つ間に届くことがある）。確認は 1 回しか出せないので、キャンセルされたら、メニューから追加する手順の文に替える。入れ終わったら（accepted か `appinstalled`）「ホーム画面の「まーぶるらん」から開いてください」。iPhone は手順 3 つ（共有ボタンの絵つき）と、ブラウザで作ったコースはホーム画面版に移らないこと（保存場所が別。REQ-TEC-09）。ほかはメニューの手順。「このまま あそぶ」で閉じる。案内の箱は、横向きの Safari の短い画面では箱の中だけ縦にスクロールする。重なりは「よこに してね」より下

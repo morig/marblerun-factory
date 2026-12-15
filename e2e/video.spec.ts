@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from './fixtures';
 import { VIDEO_TYPES } from '../src/config';
 
 /** What the e2e build puts on window.__mr (src/app/debug.ts). */

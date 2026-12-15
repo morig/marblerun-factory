@@ -1,0 +1,72 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// スマホのブラウザで開いたとき（ホーム画面版でないとき）の案内（DES-22）。ほかの E2E は ./fixtures でホーム画面版として開く。
+
+const guide = (page: Page) => page.getByTestId('install-guide');
+const playHere = (page: Page) => page.getByRole('button', { name: 'このまま あそぶ' });
+
+/** エミュレーションが指で触る端末（`(pointer: coarse)`）にならないブラウザでは、案内は出ない。実機は MC-20・MC-21。 */
+async function skipUnlessCoarse(page: Page): Promise<void> {
+  const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+  test.skip(!coarse, 'このエミュレーションは (pointer: coarse) にならないので、案内が出ない。実機は MC-20・MC-21');
+}
+
+test('[REQ-APP-01] in a phone browser the guide opens first, and the child can play from it', async ({ page }) => {
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await expect(guide(page)).toBeVisible();
+  await expect(guide(page)).toContainText('おうちの方へ');
+  await playHere(page).click();
+  await expect(guide(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await page.getByRole('button', { name: 'はしらせる' }).click();
+  await page.getByRole('button', { name: 'おわり' }).click();
+  await expect(page.getByTestId('result-row')).toHaveCount(8);
+});
+
+test('[REQ-APP-01] the list button opens the guide again', async ({ page }) => {
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await playHere(page).click();
+  await expect(guide(page)).toHaveCount(0);
+  await page.getByTestId('open-install-guide').click();
+  await expect(guide(page)).toBeVisible();
+});
+
+test('[REQ-APP-02] on Android a prompt from Chrome is used by the install button', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'インストールの確認は Android の Chrome だけ');
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await expect(guide(page)).toBeVisible();
+  // Chrome が送る beforeinstallprompt の代わり（本物は実機の MC-21）
+  await page.evaluate(() => {
+    const w = window as unknown as { prompted: number };
+    w.prompted = 0;
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    Object.assign(event, {
+      prompt: async () => void (w.prompted += 1),
+      userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
+    });
+    window.dispatchEvent(event);
+  });
+  await page.getByTestId('install-button').click();
+  await expect(guide(page)).toContainText('ホーム画面の「まーぶるらん」から開いてください');
+  expect(await page.evaluate(() => (window as unknown as { prompted: number }).prompted)).toBe(1);
+});
+
+test('[REQ-APP-03] on iPhone the guide shows the steps and the course note', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit', '手順の案内は iPhone だけ');
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await expect(page.getByTestId('install-steps').locator('li')).toHaveCount(3);
+  await expect(page.getByTestId('install-note')).toHaveText('ブラウザで作ったコースは、ホーム画面のアプリには移りません');
+});
+
+test('[REQ-APP-01] on a short landscape Safari screen the play button can still be reached', async ({ page }) => {
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await page.setViewportSize({ width: 852, height: 330 });
+  await playHere(page).scrollIntoViewIfNeeded();
+  await playHere(page).click();
+  await expect(guide(page)).toHaveCount(0);
+});

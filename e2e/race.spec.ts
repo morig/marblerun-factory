@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import type { AppContext } from '../src/app/router';
 import type { EditorStore } from '../src/editor/store';
 import type { Course, Part } from '../src/model/types';

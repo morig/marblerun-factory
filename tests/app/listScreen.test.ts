@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GUIDE_COPY } from '../../src/app/guideCopy';
 import { createListScreen } from '../../src/app/listScreen';
 import type { AppContext, Router } from '../../src/app/router';
 import { SoundPlayer } from '../../src/audio/sound';
 import type { CourseListItem, CourseRepository } from '../../src/storage/repository';
 
 /** repo と autosaver の呼び出し順を log に残す偽物。 */
-function setup(items: CourseListItem[]) {
+function setup(items: CourseListItem[], installGuide?: () => void) {
   const log: string[] = [];
   let current = items;
   const repo: CourseRepository = {
@@ -26,6 +27,7 @@ function setup(items: CourseListItem[]) {
     repo,
     autosaver: { flush: async () => void log.push('flush') },
     sound: new SoundPlayer(() => null), // 音なし
+    installGuide,
   } as unknown as AppContext;
   const go = vi.fn();
   const router = { go } as unknown as Router;
@@ -89,5 +91,19 @@ describe('list screen', () => {
     expect(log).toEqual([]);
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     expect(root.querySelectorAll('[data-testid="course-card"]')).toHaveLength(1);
+  });
+
+  it('[REQ-APP-01] the list has the add-to-home-screen button only when the guide is offered', () => {
+    const installGuide = vi.fn();
+    const { root } = setup([], installGuide);
+    const open = root.querySelector<HTMLButtonElement>('[data-testid="open-install-guide"]');
+    expect(open).not.toBeNull();
+    expect(open!.textContent).toBe(GUIDE_COPY.openButton);
+    open!.click();
+    expect(installGuide).toHaveBeenCalledTimes(1);
+
+    document.body.replaceChildren();
+    const plain = setup([]);
+    expect(plain.root.querySelector('[data-testid="open-install-guide"]')).toBeNull();
   });
 });
