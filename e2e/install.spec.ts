@@ -70,3 +70,11 @@ test('[REQ-APP-01] on a short landscape Safari screen the play button can still 
   await playHere(page).click();
   await expect(guide(page)).toHaveCount(0);
 });
+
+test('[REQ-APP-05] on Android the browser goes full screen from "このまま あそぶ"', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'ブラウザの中の全画面は Android の Chrome だけ（iPhone は動画のほかはできない）');
+  await page.goto('./');
+  await skipUnlessCoarse(page);
+  await playHere(page).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+});

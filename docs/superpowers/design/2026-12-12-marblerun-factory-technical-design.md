@@ -249,11 +249,11 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 
 ### DES-18 PWA・オフライン
 
-- 要件: REQ-TEC-02, REQ-TEC-04, REQ-ENV-02, REQ-ENV-03
+- 要件: REQ-TEC-02, REQ-TEC-04, REQ-ENV-02, REQ-ENV-03, REQ-APP-05
 - モジュール: `src/app/pwa.ts`, `vite.config.ts`, `index.html`, `public/icon.svg`
 
 - `vite-plugin-pwa`（generateSW、自動更新）で全ファイル（Rapier の WASM を含む JS）を事前キャッシュし、オフラインで起動できる
-- マニフェスト: name・short_name「まーぶるらん」、display standalone、orientation landscape（改訂1）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る
+- マニフェスト: name・short_name「まーぶるらん」、display standalone、display_override fullscreen → standalone（改訂4。Android の Chrome のホーム画面版は時計の列と操作バーも消した全画面で開く。iPhone は display_override を読まず standalone のまま。REQ-APP-05）、orientation landscape（改訂1）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る
 - iOS 用の meta（apple-mobile-web-app-capable など）、`viewport-fit=cover`
 - iPhone（WebKit）と Android（Chromium）の両方を E2E のエミュレーションで確認する（REQ-ENV-03）
 
@@ -292,7 +292,9 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 ### DES-22 アプリとして使う（改訂4）
 
 - 要件: REQ-APP-01, REQ-APP-02, REQ-APP-03, REQ-APP-04, REQ-APP-05, REQ-APP-06
-- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`
+- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `src/app/fullscreen.ts`
 
 - どこで開かれたか（`appEnv.ts`）: 起動のときに 1 回だけ、platform（UA に iPhone・iPad・iPod、または Macintosh で指で触れる → ios。Android → android。ほか → other）、phone（`(pointer: coarse)`）、installed（`navigator.standalone`、`(display-mode: standalone)`、`(display-mode: fullscreen)` のどれか）を決める。ブラウザで全画面にしても `display-mode: fullscreen` になるので、判定し直さない。案内と全画面を動かすかは、この判定だけで決める。将来ストアアプリで包んだら、ここで installed とすれば止まる（REQ-TEC-03）
 - 案内（REQ-APP-01〜04。`installGuide.ts`）: phone で installed でないとき（スマホのブラウザ）、開くたびに最初に出す（覚えておかない）。一覧の見出しにも、そのときだけ「ホーム画面に追加」のボタンを置き、押すと案内を開く。文字は `GUIDE_COPY`（おうちの方向け、漢字あり）。Android は、Chrome のインストールの確認を出すボタン。確認の準備（`beforeinstallprompt`）は `installPrompt.ts` が `main.ts` の一番最初で受け取って取っておく（物理の読み込みを待つ間に届くことがある）。確認は 1 回しか出せないので、キャンセルされたら、メニューから追加する手順の文に替える。入れ終わったら（accepted か `appinstalled`）「ホーム画面の「まーぶるらん」から開いてください」。iPhone は手順 3 つ（共有ボタンの絵つき）と、ブラウザで作ったコースはホーム画面版に移らないこと（保存場所が別。REQ-TEC-09）。ほかはメニューの手順。「このまま あそぶ」で閉じる。案内の箱は、横向きの Safari の短い画面では箱の中だけ縦にスクロールする。重なりは「よこに してね」より下
+- 全画面（REQ-APP-05。`fullscreen.ts`）: Android のホーム画面版は、マニフェストの display_override で初めから全画面（DES-18）。Android のブラウザでは、案内の「このまま あそぶ」のタップの中で `requestFullscreen({ navigationUI: 'hide' })` を求め、なれたら `screen.orientation.lock('landscape')`。全画面から抜けたら（戻るのジェスチャーで抜けることが多い）、次の `pointerup` で 1 回求め直す。断られたら、次に触れたときにもう一度。対応しないブラウザでは何も起きない（知らせない）。iPhone のブラウザは動画のほかは全画面にできないので、案内で代える
+

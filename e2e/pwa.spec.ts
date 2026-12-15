@@ -1,10 +1,12 @@
 import { expect, test } from './fixtures';
 
-test('[REQ-TEC-04] the manifest is served for a landscape standalone app', async ({ page, request }) => {
+test('[REQ-TEC-04][REQ-APP-05] the manifest is served for a landscape app that opens full screen on Android', async ({ page, request }) => {
   await page.goto('./');
   const href = await page.locator('link[rel=manifest]').getAttribute('href');
   const m = await (await request.get(new URL(href!, page.url()).toString())).json();
   expect(m).toMatchObject({ name: 'まーぶるらん', short_name: 'まーぶるらん', display: 'standalone', orientation: 'landscape' });
+  // Android の Chrome は display_override の fullscreen で開き、読まない iPhone は standalone のまま（DES-18）
+  expect(m.display_override).toEqual(['fullscreen', 'standalone']);
   expect(m.icons.map((i: any) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
 });
 

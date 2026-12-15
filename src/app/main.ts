@@ -6,6 +6,7 @@ import { detectAppEnv, shouldShowGuide } from './appEnv';
 import { COPY } from './copy';
 import { setDebug } from './debug';
 import { createEditorScreen } from './editorScreen';
+import { keepFullscreen, shouldKeepFullscreen } from './fullscreen';
 import { showInstallGuide } from './installGuide';
 import { captureInstallPrompt } from './installPrompt';
 import { createListScreen } from './listScreen';
@@ -49,6 +50,8 @@ async function main(): Promise<void> {
       install,
       onPlayHere: () => {
         guide = null;
+        // 「このまま あそぶ」のタップの中で全画面にする（Android のブラウザ。REQ-APP-05）
+        if (shouldKeepFullscreen(env)) keepFullscreen();
       },
     });
   };
