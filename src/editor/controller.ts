@@ -155,7 +155,7 @@ export class EditorController {
     // 引き出しの続き（move・up など）は、ドラッグの間だけ window で受ける（onTileDown）。
     this.on<PointerEvent>(tray, 'pointerdown', (e) => this.onTileDown(e));
 
-    // 画面が隠れた・フォーカスを失った・縦向きの「よこに してね」が出たら、触れている指をすべて忘れる。
+    // 画面が隠れた・フォーカスを失った・縦向きの「スマホを よこむきに してね」が出たら、触れている指をすべて忘れる。
     this.on(window, 'blur', () => this.cancelAll());
     this.on(document, 'visibilitychange', () => this.cancelAll());
     this.on<MediaQueryListEvent>(window.matchMedia('(orientation: portrait)'), 'change', (e) => {

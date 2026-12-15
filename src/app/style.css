@@ -170,7 +170,7 @@ body {
   font-weight: 600;
 }
 
-/* ホーム画面に追加の案内（おうちの方向け。DES-22）。「よこに してね」（z-index 1000）より下 */
+/* ホーム画面に追加の案内（おうちの方向け。DES-22）。「スマホを よこむきに してね」（z-index 1000）より下 */
 
 .install-guide-backdrop {
   position: fixed;
@@ -496,7 +496,7 @@ body {
   }
 }
 
-/* 縦向きでは「よこに してね」を全面に出す（iOS は向きを固定できない。REQ-ENV-02） */
+/* 縦向きでは「スマホを よこむきに してね」を全面に出す（iOS は向きを固定できない。REQ-ENV-02） */
 
 .rotate-overlay {
   display: none;
@@ -511,6 +511,9 @@ body {
   font-size: 9vmin;
   font-weight: 700;
   text-align: center;
+  /* 文字の途中では折らず、空白の所で折る（「し / てね」にならないように） */
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .rotate-icon {

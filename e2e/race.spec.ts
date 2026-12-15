@@ -251,7 +251,7 @@ test('[REQ-ENV-04] leaving the race mid-way stops it without errors', async ({ p
   await expect(page.locator('canvas')).toHaveCount(0);
 });
 
-test('[REQ-ENV-02] the race stands still behind the よこに してね overlay and carries on, without a jump, when the phone is turned back', async ({ page }) => {
+test('[REQ-ENV-02] the race stands still behind the スマホを よこむきに してね overlay and carries on, without a jump, when the phone is turned back', async ({ page }) => {
   // A long fall with nothing to land on: still running for the whole test.
   await openRace(page, { goal: { y: 170, w: 3 } });
   const state = () =>
@@ -263,7 +263,7 @@ test('[REQ-ENV-02] the race stands still behind the よこに してね overlay 
 
   const landscape = page.viewportSize()!;
   await page.setViewportSize({ width: landscape.height, height: landscape.width });
-  await expect(page.getByText('よこに してね')).toBeVisible();
+  await expect(page.getByText('スマホを よこむきに してね')).toBeVisible();
   await page.waitForTimeout(150); // let the frame that was already on its way land
   const frozen = await state();
   await page.waitForTimeout(500);
@@ -273,7 +273,7 @@ test('[REQ-ENV-02] the race stands still behind the よこに してね overlay 
 
   const turnedBack = (await state()).now;
   await page.setViewportSize(landscape);
-  await expect(page.getByText('よこに してね')).toBeHidden();
+  await expect(page.getByText('スマホを よこむきに してね')).toBeHidden();
   await expect.poll(async () => (await state()).time).toBeGreaterThan(frozen.time); // it runs again
   const resumed = await state();
   expect(resumed.ys[0]).toBeGreaterThan(frozen.ys[0]);

@@ -27,7 +27,7 @@ function portraitShaped(source: { width: number; height: number }): boolean {
  * レース画面（DES-12, DES-14）。コースを読み込んだら RaceSim を作り、requestAnimationFrame ごとに固定ステップで進めて、
  * 直前と今の状態の間を補間して描く。画面は全面の canvas に、左上の「おわり」と、上辺のゴールした順の丸。
  * 全員がゴール・失格になって RESULT_DELAY_SECONDS たつか「おわり」で結果を出す。レースはコースを書き換えない（REQ-RAC-09）。
- * 縦向き（「よこに してね」の全面表示）の間はフレームを予約せず、物理・結果の待ち時間・音がいっしょに止まる。横に戻ると時間を飛ばさずに続ける。
+ * 縦向き（「スマホを よこむきに してね」の全面表示）の間はフレームを予約せず、物理・結果の待ち時間・音がいっしょに止まる。横に戻ると時間を飛ばさずに続ける。
  * 「どうが」が ON で記録できる端末なら、最初に 3, 2, 1 を数え（物理もカメラも動かさない）、その間から結果の 2 秒後まで動画に記録する（DES-14, DES-21）。
  * canvas への指はカメラを動かすだけで、部品には何もしない（REQ-GEN-01）。
  */
@@ -75,7 +75,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
   let camera: RaceCamera | null = null;
 
   let frame: number | null = null;
-  /** 縦向きかどうか（「よこに してね」の全面表示の間）を、そのつど読む。load() が決める。 */
+  /** 縦向きかどうか（「スマホを よこむきに してね」の全面表示の間）を、そのつど読む。load() が決める。 */
   let orientation: MediaQueryList | null = null;
   let disposed = false;
   const cleanups: Array<() => void> = [];

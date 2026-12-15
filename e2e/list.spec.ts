@@ -37,7 +37,30 @@ test('[REQ-CRS-04] deleting a course asks for confirmation first', async ({ page
 
 test('[REQ-ENV-02] portrait shows the rotate overlay', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByText('よこに してね')).toBeVisible();
+  await expect(page.getByText('スマホを よこむきに してね')).toBeVisible();
+});
+
+test('[REQ-ENV-02] the rotate message breaks only between words, never inside one', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const lines = await page.getByText('スマホを よこむきに してね').evaluate((el) => {
+    const node = el.firstChild as Text;
+    const out: string[] = [];
+    let top = Number.NaN;
+    for (let i = 0; i < node.length; i++) {
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const charTop = Math.round(range.getBoundingClientRect().top);
+      if (node.data[i] !== ' ' && charTop !== top) {
+        out.push('');
+        top = charTop;
+      }
+      out[out.length - 1] += node.data[i];
+    }
+    return out.map((line) => line.trim());
+  });
+  const words = ['スマホを', 'よこむきに', 'してね'];
+  for (const line of lines) for (const word of line.split(' ')) expect(words).toContain(word);
 });
 
 test('[REQ-CRS-04] tapping a card opens that course in the editor', async ({ page }) => {

@@ -16,7 +16,7 @@ import { Router, type AppContext } from './router';
 import { makeThumbnail } from './thumbnail';
 import './style.css';
 
-/** 縦向きのとき style.css が全面に出す「よこに してね」（REQ-ENV-02）。 */
+/** 縦向きのとき style.css が全面に出す「スマホを よこむきに してね」（REQ-ENV-02）。 */
 function mountRotateOverlay(): void {
   const overlay = document.createElement('div');
   overlay.className = 'rotate-overlay';
