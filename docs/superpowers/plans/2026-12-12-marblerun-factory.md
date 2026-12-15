@@ -12,6 +12,8 @@
 **Technical design:** `docs/superpowers/design/2026-12-12-marblerun-factory-technical-design.md`（DES-01〜20。各タスクの実装はここに従う）
 **改訂1（2026-12-12）:** 横向き・広いコース・スピード感。仕様書 10章。Task 8b を追加し、Task 9 以降を改訂済み
 **改訂2（2026-12-13）:** 大砲の取り込み（筒全体）とため、大砲の玉の通り道、レースの動画記録。仕様書 10章 改訂2。Task 21・21b・22・23 を末尾に追加（この順に実行）
+**改訂3（2026-12-13）:** どうがの とる/とらない、レース画角 2 倍、保存ボタンの じゅんびちゅう（計画タスクなし、直接実装）
+**改訂4（2026-12-15）:** ホーム画面への追加の案内・全画面・戻る対策。仕様書 8.7 と 10章 改訂4。Task 24・25・26 を末尾に追加（この順に実行。作業はブランチ `revision-4` で行い、最後に main へマージする）
 **Manual checks:** `docs/superpowers/manual-checks.md`
 
 ## トレーサビリティの規則（全タスク共通）
@@ -1748,3 +1750,226 @@ test('[REQ-RAC-14] on a phone that can share files, saving opens the share sheet
 - [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（WebKit で記録できない場合の skip は理由つき）
 
 - [ ] **Step 5: コミット** — `git commit -m "feat(race): record the race to a video with a countdown and save it from the result"`。push は全タスクと最終レビューの後にまとめて行う（push で配信される）
+
+---
+
+## 改訂4（2026-12-15）: ホーム画面への追加の案内・全画面・戻る対策
+
+仕様書 8.7（REQ-APP-01〜06）、REQ-ENV-01 の例外、REQ-TEC-09 の更新を実装する。技術設計に DES-22 を Task 24 が足し、Task 25・26 がそのモジュールを書き足す（ファイルを作るタスクと同時に足さないと `trace --strict` が落ちるため）。Task 24 は手動確認 MC-20・MC-21 も足す。これで REQ-APP-01〜06 の全部が設計・タスク・検証でつながり、Task 24 の時点から `npm run check` が通る。
+
+### 改訂4の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない（beforeinstallprompt・Fullscreen API・History API はブラウザの機能）
+- 案内（おうちの方向け）の文字は `src/app/guideCopy.ts` の `GUIDE_COPY` に置く。漢字を使ってよい（REQ-APP-04。REQ-ENV-01 の例外）。`GUIDE_COPY` の文字は、案内と一覧の「ホーム画面に追加」ボタンにしか使わない。`COPY` は今までどおりひらがなだけ
+- `GUIDE_COPY` の値（そのまま使う）:
+  - `openButton`: `ホーム画面に追加`
+  - `forParents`: `おうちの方へ`
+  - `title`: `ホーム画面に追加すると、全画面で遊べます`
+  - `installButton`: `ホーム画面に追加`
+  - `installed`: `追加しました。ホーム画面の「まーぶるらん」から開いてください`
+  - `androidMenu`: `Chrome の右上の ︙ から「ホーム画面に追加」または「アプリをインストール」を押してください`
+  - `iosSteps`: `['共有ボタンを押します（画面の上か下にあります。見当たらなければ「…」を押します）', '「ホーム画面に追加」を押します', '右上の「追加」を押します']`
+  - `iosNote`: `ブラウザで作ったコースは、ホーム画面のアプリには移りません`
+  - `otherMenu`: `ブラウザのメニューから「ホーム画面に追加」を押してください`
+  - `playHere`: `このまま あそぶ`
+- マニフェストの `display` は `'standalone'` のまま。`display_override: ['fullscreen', 'standalone']` を足す（Android の Chrome は全画面で開き、iPhone は display_override を読まずに standalone のまま）
+- 「戻る」を受け止める履歴の印は `history.state` の `{ marblerunGuard: true }`
+- 画面の切り替え（`Router.go`）は履歴を足さず、今の履歴を書き換える（`history.replaceState`）。`hashchange` は、今の画面と違う画面を指したときだけ画面を変える（同じ画面なら何もしない。戻るの受け止めで URL を書き戻したときに、レースをやり直さないため）
+- 案内・全画面・戻る対策をどこで動かすかは `src/app/appEnv.ts` の判定だけで決める（将来ストアアプリで包んだら、そこで installed とすれば案内と全画面が止まる。REQ-TEC-03）
+
+### 改訂4の Review Focus
+
+- ホーム画面版（Android の全画面版・iPhone）で開く: 案内も一覧の「ホーム画面に追加」も出ない → Task 24 の `detectAppEnv` / `shouldShowGuide` テスト
+- Android で確認を出して「キャンセル」: 案内は開いたまま、メニューから追加する手順の文に替わる（同じ確認は二度出せない）→ Task 24 の案内のテスト
+- 起動のすぐ後に Chrome が確認の準備（beforeinstallprompt）を送る: 物理の読み込みを待つ前に受け取っていて、案内のボタンが使える → Task 24 の `captureInstallPrompt` テスト（案内を開く前に届いた準備を使える）と、`main.ts` で最初に呼ぶこと
+- 横向きの Safari（見える高さが 330px ほど）で案内を開く: 案内の中だけ縦にスクロールでき、「このまま あそぶ」まで届く → Task 24 の E2E
+- 全画面から戻るジェスチャーで抜けた直後: 画面は変わらず、次に触れたとき全画面に戻る → Task 25 のテスト
+- レース中の「戻る」: レースも記録もそのまま続き、やり直しにならない → Task 26 の E2E
+
+---
+
+### Task 24: アプリの環境の判定と、ホーム画面に追加の案内
+
+**Traces:** DES-12, DES-22, REQ-APP-01, REQ-APP-02, REQ-APP-03, REQ-APP-04
+
+**Files:**
+- Create: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `e2e/fixtures.ts`, `e2e/install.spec.ts`
+- Modify: `src/app/main.ts`, `src/app/router.ts`（`AppContext` に1項目）, `src/app/listScreen.ts`, `src/app/style.css`, `e2e/editor.spec.ts`・`e2e/list.spec.ts`・`e2e/pwa.spec.ts`・`e2e/race.spec.ts`・`e2e/video.spec.ts`（import を `./fixtures` に）, 技術設計（DES-22 を足し、DES-12 に案内を書く）, `docs/superpowers/manual-checks.md`（MC-20・MC-21）
+- Test: `tests/app/appEnv.test.ts`, `tests/app/installPrompt.test.ts`, `tests/app/installGuide.test.ts`, `tests/app/listScreen.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `appEnv.ts`: `type Platform = 'ios' | 'android' | 'other'`、`interface AppEnv { platform: Platform; phone: boolean; installed: boolean }`、`interface EnvSource { userAgent: string; maxTouchPoints: number; standalone?: boolean; matchMedia(query: string): { matches: boolean } }`、`detectAppEnv(src?: EnvSource): AppEnv`（既定は本物の navigator と matchMedia）、`shouldShowGuide(env: AppEnv): boolean`
+    - platform: UA に `iPhone|iPad|iPod`、または `Macintosh` で `maxTouchPoints > 1` なら `'ios'`。UA に `Android` なら `'android'`。それ以外 `'other'`
+    - phone: `(pointer: coarse)`（`saveVideo.ts` と同じ判定）
+    - installed: `standalone === true`、または `(display-mode: standalone)`、または `(display-mode: fullscreen)`。起動のときに 1 回だけ判定する（ブラウザの全画面でも `display-mode: fullscreen` になるため、全画面にした後に判定し直さない）
+    - `shouldShowGuide` = `phone && !installed`
+  - `installPrompt.ts`: `interface InstallPrompt { readonly available: boolean; readonly installed: boolean; prompt(): Promise<'accepted' | 'dismissed' | 'unavailable'>; subscribe(listener: () => void): () => void }`、`captureInstallPrompt(win?: Window): InstallPrompt`
+    - `beforeinstallprompt` を `preventDefault()` して取っておく（available = true）。`prompt()` はそれを 1 回だけ使い、`userChoice` の結果を返す。使ったら available = false。`appinstalled` で installed = true。どちらでも subscribe の listener を呼ぶ
+  - `installGuide.ts`: `showInstallGuide(parent: HTMLElement, opts: { env: AppEnv; install: InstallPrompt; onPlayHere(): void }): { close(): void }`
+    - `role="dialog"`、`aria-modal="true"`、`data-testid="install-guide"`。上に `GUIDE_COPY.forParents` と `GUIDE_COPY.title`
+    - android: `install.available` なら `GUIDE_COPY.installButton` のボタン（`data-testid="install-button"`）。押すと `install.prompt()`。accepted か `install.installed` なら、ボタンの代わりに `GUIDE_COPY.installed`。dismissed・unavailable、または初めから available でなければ `GUIDE_COPY.androidMenu`。`install.subscribe` で表示を直す（案内を開いた後に準備が届いたらボタンを出す）
+    - ios: `GUIDE_COPY.iosSteps` を番号つきの列（`<ol data-testid="install-steps">`）で。1 番目の前に共有ボタンの絵（四角から上向きの矢印の inline SVG）。下に `GUIDE_COPY.iosNote`（`data-testid="install-note"`）
+    - other: `GUIDE_COPY.otherMenu`
+    - 下に `GUIDE_COPY.playHere` のボタン。押すと閉じて `onPlayHere()` を呼ぶ
+    - 案内の箱は横向きの短い画面に収まらなければ、箱の中だけ縦にスクロールする（`overflow-y: auto; touch-action: pan-y`）。重なりは「よこに してね」（z-index 1000）より下
+  - `AppContext` に `installGuide?: () => void`（ブラウザのスマホのときだけ入る。案内を開く）
+  - 一覧の見出しに、`ctx.installGuide` があるときだけ `GUIDE_COPY.openButton` のボタン（`data-testid="open-install-guide"`）。押すと `ctx.installGuide()`
+  - `main.ts`: 一番最初（`registerPwa()` や `await initPhysics()` より前）に `detectAppEnv()` と `captureInstallPrompt()`。`shouldShowGuide(env)` なら `ctx.installGuide` を入れ、`router.start()` の後で案内を 1 回開く（開くたびに。覚えておかない）。開いている案内があれば、もう一度開かない
+  - `e2e/fixtures.ts`: `navigator.standalone` を true にする init script つきの `test` と `expect` を export（ホーム画面版として開くので案内が出ない）。案内を見る `e2e/install.spec.ts` だけは `@playwright/test` から直接 import する
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/appEnv.test.ts（EnvSource をテストの中で作る）
+it('[REQ-APP-01] a phone browser gets the guide; the home screen app and a PC do not', ...);
+// iPhone Safari（coarse, standalone false）→ { platform:'ios', phone:true, installed:false } で shouldShowGuide true
+// iPhone ホーム画面版（standalone true）、Android 全画面版（display-mode: fullscreen）、Android standalone → installed true で false
+// PC（fine pointer, Windows UA）→ phone false で false
+it('[REQ-APP-03] an iPad that says Macintosh is still iOS', ...);  // Macintosh UA + maxTouchPoints 5 → 'ios'
+
+// tests/app/installPrompt.test.ts（EventTarget に偽の beforeinstallprompt を送る）
+it('[REQ-APP-02] keeps the install prompt that arrived before anyone asked, and uses it once', ...);
+// preventDefault が呼ばれる / available true / prompt() が偽の prompt を呼び 'accepted' / その後 available false で prompt() は 'unavailable'
+it('[REQ-APP-02] knows when the app was installed', ...);  // appinstalled → installed true、listener が呼ばれる
+
+// tests/app/installGuide.test.ts
+it('[REQ-APP-02] on Android one button asks Chrome to install, then says to open it from the home screen', ...);
+// install-button を押す → prompt 1 回 → GUIDE_COPY.installed が出て install-button がない
+it('[REQ-APP-02] if the person cancels, the guide stays and shows the menu steps', ...);  // dismissed → GUIDE_COPY.androidMenu
+it('[REQ-APP-02] without a prompt it shows the menu steps, and a prompt that arrives later brings the button', ...);
+it('[REQ-APP-03] on iPhone it shows the three steps with the share icon, and that browser courses do not move', ...);
+// install-steps の li が 3 つで文が GUIDE_COPY.iosSteps、1 つ目に svg、install-note が GUIDE_COPY.iosNote
+it('[REQ-APP-01] "このまま あそぶ" closes the guide and lets the child play', ...);  // install-guide が消え、onPlayHere が 1 回
+it('[REQ-APP-04] the guide speaks to parents in ordinary Japanese, word for word', ...);  // GUIDE_COPY の全値が上の制約のとおり
+
+// tests/app/listScreen.test.ts
+it('[REQ-APP-01] the list has the add-to-home-screen button only when the guide is offered', ...);
+// ctx.installGuide あり → open-install-guide が出て、押すと呼ばれる / なし → ボタンなし
+```
+
+`e2e/install.spec.ts`（両方のプロジェクト。エミュレーションが `(pointer: coarse)` にならないブラウザでは、理由を書いて skip。実機は MC-20・MC-21）:
+
+```ts
+test('[REQ-APP-01] in a phone browser the guide opens first, and the child can play from it', ...);
+// goto → install-guide が見える → 「このまま あそぶ」→ 消える → あたらしく つくる → はしらせる → おわり → result-row が 8
+test('[REQ-APP-01] the list button opens the guide again', ...);
+test('[REQ-APP-02] on Android a prompt from Chrome is used by the install button', ...);  // android のみ
+// page.evaluate で prompt と userChoice を持つ偽の beforeinstallprompt を window に送る → install-button → 偽の prompt が呼ばれた → installed の文
+test('[REQ-APP-03] on iPhone the guide shows the steps and the course note', ...);  // iphone のみ
+test('[REQ-APP-01] on a short landscape Safari screen the play button can still be reached', ...);
+// setViewportSize({ width: 852, height: 330 }) → 「このまま あそぶ」を scrollIntoViewIfNeeded して押せる
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app` / Expected: 新しいテストが FAIL（モジュールがない）
+
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり。技術設計に DES-22 を足す（要件: REQ-APP-01〜06。モジュール: この Task の `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`）。中身は改訂4の追加の制約と、この Task・Task 25・Task 26 の Interfaces を文にしたもの。DES-12 の文言の項に「おうちの方向けの案内は GUIDE_COPY（REQ-APP-04）」を足す。`manual-checks.md` の末尾に次の 2 行を足す:
+
+```
+- [ ] [MC-20] (REQ-APP-01, REQ-APP-03, REQ-APP-04, REQ-APP-06) iPhone 14 Pro 実機: Safari で開くと案内が出て、書いてある手順（共有ボタン →「ホーム画面に追加」→「追加」）が Safari の画面と合っている。その手順で追加したアイコンから開くと、案内も一覧の「ホーム画面に追加」も出ない。Safari で「このまま あそぶ」を押すと遊べる。Safari のコース作りとレースで、左端から右へスワイプしても画面が変わらない
+- [ ] [MC-21] (REQ-APP-01, REQ-APP-02, REQ-APP-05, REQ-APP-06) Android 実機（Chrome）: 案内の「ホーム画面に追加」で Chrome の確認が出て、追加できる。追加したアイコンから開くと、上の時計の列と下の操作バーのない全画面で、案内が出ない。ブラウザで「このまま あそぶ」を押すと全画面になり、戻るで全画面から抜けても、次に触れると全画面に戻る。どの画面でも戻るジェスチャーで画面が変わらず、アプリも閉じない。端末がなければ「未確認」と書く
+```
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（requirements 70、gaps 0。skip は理由つき）
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): offer to add the app to the home screen when it is opened in a phone browser"`
+
+### Task 25: 全画面
+
+**Traces:** DES-18, DES-22, REQ-APP-05
+
+**Files:**
+- Create: `src/app/fullscreen.ts`
+- Modify: `vite.config.ts`（マニフェスト）, `src/app/main.ts`（案内の onPlayHere）, `e2e/pwa.spec.ts`, 技術設計（DES-18 に display_override、DES-22 のモジュールに `src/app/fullscreen.ts`）
+- Test: `tests/app/fullscreen.test.ts`, `e2e/pwa.spec.ts`
+
+**Interfaces:**
+- Consumes: Task 24 の `AppEnv`、`showInstallGuide` の `onPlayHere`
+- Produces:
+  - `shouldKeepFullscreen(env: AppEnv): boolean` = `env.platform === 'android' && !env.installed`
+  - `interface FullscreenHost { readonly fullscreenElement: Element | null; requestFullscreen(): Promise<void>; lockLandscape(): Promise<void>; addEventListener(type: 'fullscreenchange' | 'pointerup', listener: () => void, options?: AddEventListenerOptions): void }`、`keepFullscreen(host?: FullscreenHost): void`
+    - 呼んだらすぐ全画面を求める（「このまま あそぶ」のタップの中で呼ぶ）。全画面になったら横向きに固定（`screen.orientation.lock('landscape')`）。どちらの失敗も握りつぶす（console.warn もしない。対応しないブラウザでは何も起きないだけ）
+    - 全画面から抜けたら（`fullscreenchange` で `fullscreenElement` が null）、次の `pointerup`（capture）で 1 回だけ全画面を求め直す
+    - 2 回目以降の `keepFullscreen()` は何もしない
+    - 既定の host は `document.documentElement.requestFullscreen({ navigationUI: 'hide' })` と `screen.orientation.lock`
+  - `main.ts`: 案内の `onPlayHere` で、`shouldKeepFullscreen(env)` なら `keepFullscreen()`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/fullscreen.test.ts（FullscreenHost の偽物で）
+it('[REQ-APP-05] only the Android browser is kept full screen', ...);
+// android/未インストール → true。android/installed、ios、other → false
+it('[REQ-APP-05] asks for full screen at once, then locks landscape', ...);
+it('[REQ-APP-05] after leaving full screen, the next touch asks again, only once', ...);
+// fullscreenchange（null）→ pointerup → requestFullscreen が 2 回目。もう一度 pointerup しても 3 回目はない（全画面に戻った後）
+it('[REQ-APP-05] a browser without full screen just keeps playing', ...);  // requestFullscreen が reject しても例外が出ない
+```
+
+`e2e/pwa.spec.ts` の manifest のテストを `[REQ-TEC-04][REQ-APP-05]` にし、`display: 'standalone'` のまま `display_override: ['fullscreen', 'standalone']` も確かめる。
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app/fullscreen.test.ts` / Expected: FAIL
+
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): open full screen on Android, from the home screen and from the browser"`
+
+### Task 26: 戻る操作を受け止める
+
+**Traces:** DES-01, DES-22, REQ-APP-06
+
+**Files:**
+- Create: `src/app/backGuard.ts`, `e2e/back.spec.ts`
+- Modify: `src/app/router.ts`, `src/app/main.ts`（必要なら）, 技術設計（DES-01 にルーターの履歴の扱い、DES-22 のモジュールに `src/app/backGuard.ts`）
+- Test: `tests/app/backGuard.test.ts`, `tests/app/router.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `interface GuardWindow { history: Pick<History, 'state' | 'pushState' | 'replaceState'>; addEventListener(type: 'popstate' | 'pointerup', listener: (e: Event) => void, options?: AddEventListenerOptions): void; removeEventListener(...same): void }`、`class BackGuard { constructor(win: GuardWindow, currentHash: () => string); start(): void; stop(): void }`
+    - 印の履歴（`{ marblerunGuard: true }`）がないとき、次の `pointerup`（capture）で `pushState({ marblerunGuard: true }, '', currentHash())` する。Chrome は、触れずに足した履歴を「戻る」で飛ばすので、足すのは必ず指の操作の中にする
+    - `popstate` で印のない履歴に戻ったら（= 戻る操作）、`replaceState(null, '', currentHash())` で URL を今の画面に書き戻し、印をなくした状態にする（次に触れたとき足し直す）。画面は変えない
+    - 印のある履歴への `popstate`（進む）では何もしない
+  - `Router`: `go(route)` は `history.replaceState(history.state, '', routeToHash(route))` の後に画面を出す（履歴を足さない。同じ画面への go は今までどおり出し直す）。存在しないコースの画面は `replaceState(history.state, '', '#/')` して一覧へ。`hashchange` は、`parseRoute(location.hash)` が今の画面と違うときだけ画面を変える。`start()` で `new BackGuard(window, () => routeToHash(今の画面)).start()`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/app/backGuard.test.ts（jsdom の history と、送った PopStateEvent で）
+it('[REQ-APP-06] a touch adds one guard entry, and only one', ...);
+// pointerup → pushState 1 回、state が { marblerunGuard: true }。もう一度 pointerup → 足さない
+it('[REQ-APP-06] going back keeps the screen and puts the URL back', ...);
+// popstate(state null) → replaceState(null, '', currentHash())。次の pointerup で印を足し直す
+it('[REQ-APP-06] going forward onto the guard does nothing', ...);
+it('[REQ-APP-06] stop removes the listeners', ...);
+
+// tests/app/router.test.ts（Router を jsdom で。ScreenFactories は mount/unmount を数える偽物、repo は has だけの偽物）
+it('[REQ-APP-06] moving between screens does not add history entries', ...);  // go を 3 回 → history.length 変わらず、URL は最後の画面
+it('[REQ-APP-06] a hashchange to the screen already shown does not show it again', ...);  // mount の回数が増えない
+it('[REQ-CRS-04] a hashchange to another screen still opens it', ...);
+```
+
+`e2e/back.spec.ts`（両方のプロジェクト。`./fixtures` から import）:
+
+```ts
+test('[REQ-APP-06] going back on the list, in the editor and in a race keeps the screen', ...);
+// 一覧で goBack → 一覧のまま（あたらしく つくる が見える）。あたらしく つくる → goBack → コース作りのまま（はしらせる が見え、URL は #/edit/）
+// はしらせる → goBack → レースのまま（おわり が見える）
+test('[REQ-APP-06] going back during a race does not restart it', ...);
+// 記録 ON（video-toggle）で はしらせる → racePhase が running になってから goBack → racePhase は countdown に戻らず running のまま → おわり → save-video が出る
+// （記録できないブラウザでは記録 OFF で、racePhase が running のままであることだけ確かめる）
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/app` / Expected: 新しいテストが FAIL
+
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり。`e2e/race.spec.ts` が `location.hash = ...` で画面を移るところは、違う画面への hashchange なので今までどおり動く
+
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+
+- [ ] **Step 5: コミット** — `git commit -m "feat(app): keep the screen when the device or browser goes back"`
+
+### 改訂4の仕上げ
+
+- 最終レビュー（ブランチ全体）のあと、`revision-4` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する（push で配信される）
+- 依頼者に MC-20・MC-21 の実機確認をお願いする
