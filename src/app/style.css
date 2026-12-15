@@ -224,6 +224,10 @@ body {
   line-height: 1.6;
 }
 
+.install-guide-note {
+  font-weight: 700;
+}
+
 .install-share-icon {
   width: 1.3em;
   height: 1.3em;

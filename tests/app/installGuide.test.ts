@@ -52,7 +52,7 @@ describe('showInstallGuide (DES-22)', () => {
     expect(g!.getAttribute('role')).toBe('dialog');
     expect(g!.getAttribute('aria-modal')).toBe('true');
     expect(g!.textContent).toContain(GUIDE_COPY.forParents);
-    expect(g!.textContent).toContain(GUIDE_COPY.title);
+    expect(g!.textContent).toContain(GUIDE_COPY.iosTitle);
   });
 
   it('[REQ-APP-02] on Android one button asks Chrome to install, then says to open it from the home screen', async () => {
@@ -95,10 +95,11 @@ describe('showInstallGuide (DES-22)', () => {
     expect(guide()!.textContent).toContain(GUIDE_COPY.installed);
   });
 
-  it('[REQ-APP-03] on iPhone it shows the three steps with the share icon, and that browser courses do not move', () => {
+  it('[REQ-APP-03] on iPhone it asks to add first, shows the steps up to opening the icon, and that trial courses do not move', () => {
     const { show } = open(IOS);
     show();
     const steps = [...document.querySelectorAll('[data-testid="install-steps"] li')];
+    expect(guide()!.textContent).toContain(GUIDE_COPY.iosTitle);
     expect(steps.map((li) => li.textContent)).toEqual(GUIDE_COPY.iosSteps);
     expect(steps[0]!.querySelector('svg')).not.toBeNull();
     expect(document.querySelector('[data-testid="install-note"]')!.textContent).toBe(GUIDE_COPY.iosNote);
@@ -112,10 +113,13 @@ describe('showInstallGuide (DES-22)', () => {
     expect(document.querySelector('[data-testid="install-steps"]')).toBeNull();
   });
 
-  it('[REQ-APP-01] "このまま あそぶ" closes the guide and lets the child play', () => {
-    const { onPlayHere, show } = open(IOS);
+  it.each([
+    ['Android', ANDROID, 'このまま あそぶ'],
+    ['iPhone', IOS, 'ためしに あそぶ'],
+  ])('[REQ-APP-01] on %s the play button closes the guide and lets the child play', (_name, env, label) => {
+    const { onPlayHere, show } = open(env);
     show();
-    buttonByText(GUIDE_COPY.playHere)!.click();
+    buttonByText(label)!.click();
     expect(guide()).toBeNull();
     expect(onPlayHere).toHaveBeenCalledTimes(1);
   });
@@ -141,8 +145,11 @@ describe('showInstallGuide (DES-22)', () => {
         '共有ボタンを押します（画面の上か下にあります。見当たらなければ「…」を押します）',
         '「ホーム画面に追加」を押します',
         '右上の「追加」を押します',
+        'ホーム画面の「まーぶるらん」を開いて遊びます',
       ],
-      iosNote: 'ブラウザで作ったコースは、ホーム画面のアプリには移りません',
+      iosTitle: '遊ぶ前に、ホーム画面に追加してください',
+      iosNote: 'ためしに作ったコースは、引き継がれません。',
+      iosPlayHere: 'ためしに あそぶ',
       otherMenu: 'ブラウザのメニューから「ホーム画面に追加」を押してください',
       playHere: 'このまま あそぶ',
     });

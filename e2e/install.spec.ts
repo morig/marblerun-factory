@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // スマホのブラウザで開いたとき（ホーム画面版でないとき）の案内（DES-22）。ほかの E2E は ./fixtures でホーム画面版として開く。
 
 const guide = (page: Page) => page.getByTestId('install-guide');
-const playHere = (page: Page) => page.getByRole('button', { name: 'このまま あそぶ' });
+const playHere = (page: Page) => page.getByRole('button', { name: /^(このまま|ためしに) あそぶ$/ });
 
 /** エミュレーションが指で触る端末（`(pointer: coarse)`）にならないブラウザでは、案内は出ない。実機は MC-20・MC-21。 */
 async function skipUnlessCoarse(page: Page): Promise<void> {
@@ -54,12 +54,15 @@ test('[REQ-APP-02] on Android a prompt from Chrome is used by the install button
   expect(await page.evaluate(() => (window as unknown as { prompted: number }).prompted)).toBe(1);
 });
 
-test('[REQ-APP-03] on iPhone the guide shows the steps and the course note', async ({ page, browserName }) => {
+test('[REQ-APP-03] on iPhone the guide asks to add first, with the steps and the course note', async ({ page, browserName }) => {
   test.skip(browserName !== 'webkit', '手順の案内は iPhone だけ');
   await page.goto('./');
   await skipUnlessCoarse(page);
-  await expect(page.getByTestId('install-steps').locator('li')).toHaveCount(3);
-  await expect(page.getByTestId('install-note')).toHaveText('ブラウザで作ったコースは、ホーム画面のアプリには移りません');
+  await expect(page.getByTestId('install-steps').locator('li')).toHaveCount(4);
+  await expect(guide(page)).toContainText('遊ぶ前に、ホーム画面に追加してください');
+  await expect(page.getByTestId('install-note')).toHaveText('ためしに作ったコースは、引き継がれません。');
+  await expect(page.getByTestId('install-note')).toHaveCSS('font-weight', '700');
+  await expect(page.getByRole('button', { name: 'ためしに あそぶ' })).toBeVisible();
 });
 
 test('[REQ-APP-01] on a short landscape Safari screen the play button can still be reached', async ({ page }) => {
