@@ -254,7 +254,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/app/pwa.ts`, `vite.config.ts`, `index.html`, `public/icon.svg`
 
 - `vite-plugin-pwa`（generateSW、自動更新）で全ファイル（Rapier の WASM を含む JS）を事前キャッシュし、オフラインで起動できる
-- マニフェスト: name・short_name「まーぶるらん」、display standalone、display_override fullscreen → standalone（改訂4。Android の Chrome のホーム画面版は時計の列と操作バーも消した全画面で開く。iPhone は display_override を読まず standalone のまま。REQ-APP-05）、orientation landscape（改訂1）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る
+- マニフェスト: name・short_name「まーぶるらん」、display standalone、display_override fullscreen → standalone（改訂4。Android の Chrome のホーム画面版は時計の列と操作バーも消した全画面で開く。iPhone は display_override を読まず standalone のまま。REQ-APP-05）、orientation landscape（改訂1）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る。英語の端末のために `manifest.en.webmanifest` も出す（name・short_name・lang のほかは同じ。小さな Vite プラグインが出し、precache に入る。改訂6、DES-23）
 - iOS 用の meta（apple-mobile-web-app-capable など）、`viewport-fit=cover`
 - iPhone（WebKit）と Android（Chromium）の両方を E2E のエミュレーションで確認する（REQ-ENV-03）
 

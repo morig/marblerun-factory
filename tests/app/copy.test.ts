@@ -40,7 +40,7 @@ describe('COPY', () => {
       tabFixed: 'Still',
       tabFree: 'Moving',
       tabForce: 'Power',
-      rect: 'Square',
+      rect: 'Rectangle',
       circle: 'Circle',
       triangle: 'Triangle',
       nail: 'Nail',

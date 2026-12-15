@@ -35,4 +35,8 @@ export function setLanguage(lang: Lang, doc: Document = document): void {
   doc.documentElement.lang = lang;
   doc.title = COPY.appName;
   doc.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', COPY.appName);
+  // 追加のときの名前は、そのときのマニフェストから取られる（英語のマニフェストは vite.config.ts が出す）
+  const link = doc.querySelector('link[rel="manifest"]');
+  const href = link?.getAttribute('href');
+  if (link && href) link.setAttribute('href', href.replace(/manifest(\.en)?\.webmanifest/, lang === 'en' ? 'manifest.en.webmanifest' : 'manifest.webmanifest'));
 }

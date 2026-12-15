@@ -48,7 +48,7 @@ export const COPY_EN: Record<CopyKey, string> = {
   tabFixed: 'Still',
   tabFree: 'Moving',
   tabForce: 'Power',
-  rect: 'Square',
+  rect: 'Rectangle',
   circle: 'Circle',
   triangle: 'Triangle',
   nail: 'Nail',

@@ -69,4 +69,15 @@ describe('setLanguage (DES-23)', () => {
     expect(document.title).toBe('まーぶるらん');
     expect(appleTitle()).toBe('まーぶるらん');
   });
+
+  it('[REQ-LNG-04] points the manifest link at the English manifest, and back', () => {
+    document.head.innerHTML = '<link rel="manifest" href="/marblerun-factory/manifest.webmanifest">';
+    const href = () => document.querySelector('link[rel="manifest"]')!.getAttribute('href');
+    setLanguage('en');
+    expect(href()).toBe('/marblerun-factory/manifest.en.webmanifest');
+    setLanguage('en');
+    expect(href()).toBe('/marblerun-factory/manifest.en.webmanifest');
+    setLanguage('ja');
+    expect(href()).toBe('/marblerun-factory/manifest.webmanifest');
+  });
 });

@@ -1,6 +1,24 @@
-import { expect, test } from './fixtures';
+import { expect, test, type Page } from './fixtures';
 
 // 言語は端末の言語設定で決まる（DES-23）。playwright.config.ts は既定で ja-JP（ほかの E2E は日本語の画面を前提にしている）。
+
+const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
+
+/** 画面の文字（見える文字と、読み上げの名前）に日本語が残っていない。 */
+async function expectNoJapanese(page: Page): Promise<void> {
+  const shown = await page.locator('body').innerText();
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') ?? ''));
+  expect(shown).not.toMatch(JAPANESE);
+  expect(labels.join(' ')).not.toMatch(JAPANESE);
+}
+
+/** どのボタンも、文字がボタンからはみ出していない（横にも縦にも）。 */
+async function expectNothingCutOff(page: Page): Promise<void> {
+  const cut = await page.evaluate(() =>
+    [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent),
+  );
+  expect(cut).toEqual([]);
+}
 
 test.describe('an English device', () => {
   test.use({ locale: 'en-US' });
@@ -12,5 +30,57 @@ test.describe('an English device', () => {
     await page.goto('./?lang=ja');
     await expect(page.getByRole('button', { name: 'あたらしく つくる' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  });
+
+  test('[REQ-LNG-04] the page and the manifest are named Marble Run', async ({ page, request }) => {
+    await page.goto('./');
+    await expect(page).toHaveTitle('Marble Run');
+    const href = await page.locator('link[rel=manifest]').getAttribute('href');
+    expect(href).toMatch(/manifest\.en\.webmanifest$/);
+    const fetchJson = async (url: string) => (await request.get(new URL(url, page.url()).toString())).json();
+    const { name, short_name, lang, ...rest } = await fetchJson(href!);
+    expect({ name, short_name, lang }).toEqual({ name: 'Marble Run', short_name: 'Marble Run', lang: 'en' });
+    // 名前と言語のほかは、日本語のマニフェストと同じ
+    const { name: _n, short_name: _s, lang: _l, ...restJa } = await fetchJson(href!.replace('manifest.en.webmanifest', 'manifest.webmanifest'));
+    expect(rest).toEqual(restJa);
+  });
+
+  test('[REQ-LNG-02] the whole flow is English, with no Japanese left and nothing cut off', async ({ page }) => {
+    await page.goto('./');
+    await expectNoJapanese(page);
+    await expectNothingCutOff(page);
+    await page.getByRole('button', { name: 'New' }).click();
+    for (const tab of ['Still', 'Moving', 'Power']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expectNoJapanese(page);
+      await expectNothingCutOff(page);
+    }
+    await page.getByRole('button', { name: 'Go!' }).click();
+    await expectNoJapanese(page);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByTestId('result-row')).toHaveCount(8);
+    await expect(page.getByText('Results')).toBeVisible();
+    await expectNoJapanese(page);
+    await expectNothingCutOff(page);
+  });
+
+  test('[REQ-LNG-02] the portrait message is English and fits the screen', async ({ page }) => {
+    await page.goto('./');
+    await page.setViewportSize({ width: 390, height: 844 });
+    const message = page.getByText('Turn your phone sideways');
+    await expect(message).toBeVisible();
+    const box = (await message.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  });
+
+  test('[REQ-LNG-04] a course made in Japanese is still there in English', async ({ page }) => {
+    await page.goto('./?lang=ja');
+    await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+    await page.getByRole('button', { name: 'もどる' }).click();
+    await expect(page.getByTestId('course-card')).toHaveCount(1);
+    await page.goto('./?lang=en');
+    await expect(page.getByRole('button', { name: 'New' })).toBeVisible();
+    await expect(page.getByTestId('course-card')).toHaveCount(1);
   });
 });

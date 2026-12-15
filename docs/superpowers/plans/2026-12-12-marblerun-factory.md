@@ -1988,7 +1988,7 @@ test('[REQ-APP-06] going back during a race does not restart it', ...);
 - `COPY_EN` の値（そのまま使う。画面で長さを見て、はみ出すものだけ依頼者に見せて直す）:
   - `appName`: `Marble Run` / `newCourse`: `New` / `deleteConfirm`: `Delete it?` / `delete`: `Delete` / `cancel`: `Cancel` / `back`: `Back` / `undo`: `Undo`
   - `run`: `Go!` / `tabFixed`: `Still` / `tabFree`: `Moving` / `tabForce`: `Power`
-  - `rect`: `Square` / `circle`: `Circle` / `triangle`: `Triangle` / `nail`: `Nail` / `spring`: `Spring` / `cannon`: `Cannon` / `fan`: `Fan`
+  - `rect`: `Rectangle` / `circle`: `Circle` / `triangle`: `Triangle` / `nail`: `Nail` / `spring`: `Spring` / `cannon`: `Cannon` / `fan`: `Fan`
   - `end`: `Done` / `result`: `Results` / `again`: `Again` / `edit`: `Edit` / `rotate`: `Turn your phone sideways`
   - `video`: `Video` / `videoOn`: `Record` / `videoOff`: `Don't record` / `saveVideo`: `Save video` / `preparingVideo`: `Making the video...`
 - `GUIDE_COPY_EN` の値（そのまま使う）:

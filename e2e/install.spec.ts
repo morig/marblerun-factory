@@ -65,6 +65,31 @@ test('[REQ-APP-03] on iPhone the guide asks to add first, with the steps and the
   await expect(page.getByRole('button', { name: 'ためしに あそぶ' })).toBeVisible();
 });
 
+test.describe('an English device', () => {
+  test.use({ locale: 'en-US' });
+
+  test('[REQ-LNG-03] on iPhone the guide is in English', async ({ page, browserName }) => {
+    test.skip(browserName !== 'webkit', '手順の案内は iPhone だけ');
+    await page.goto('./');
+    await skipUnlessCoarse(page);
+    await expect(guide(page)).toContainText('For parents');
+    await expect(guide(page)).toContainText('Add this to your Home Screen before you play');
+    await expect(page.getByTestId('install-steps').locator('li')).toHaveCount(4);
+    await expect(page.getByTestId('install-note')).toHaveText('Courses made while trying it out will not carry over.');
+    await expect(page.getByRole('button', { name: 'Try it out' })).toBeVisible();
+  });
+
+  test('[REQ-LNG-03] on Android the guide is in English', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Android の Chrome だけ');
+    await page.goto('./');
+    await skipUnlessCoarse(page);
+    await expect(guide(page)).toContainText('For parents');
+    await expect(guide(page)).toContainText('Add to your home screen to play full screen');
+    await expect(guide(page)).toContainText('In Chrome, tap');
+    await expect(page.getByRole('button', { name: 'Play in the browser' })).toBeVisible();
+  });
+});
+
 test('[REQ-APP-01] on a short landscape Safari screen the play button can still be reached', async ({ page }) => {
   await page.goto('./');
   await skipUnlessCoarse(page);
