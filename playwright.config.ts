@@ -7,8 +7,8 @@ export default defineConfig({
   // 既定の en-US だと英語の画面になる。ほかの E2E は日本語の画面を前提にしている（英語は e2e/lang.spec.ts）
   use: { baseURL: BASE_URL, locale: 'ja-JP' },
   projects: [
-    { name: 'iphone', use: { ...devices['iPhone 14 Pro landscape'] } },
-    { name: 'android', use: { ...devices['Pixel 7 landscape'] } },
+    { name: 'iphone', use: { ...devices['iPhone 14 Pro'] } },
+    { name: 'android', use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
     command: 'npm run build:e2e && npx vite preview --mode e2e --port 4173 --strictPort',

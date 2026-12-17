@@ -19,8 +19,8 @@ import type { AppContext, Router, Screen } from './router';
 import { saveVideo } from './saveVideo';
 
 /** レースの canvas が縦長か。縦向きに回す途中・横に戻した直後（大きさがまだ直っていない）の絵は、動画に写さない。 */
-function portraitShaped(source: { width: number; height: number }): boolean {
-  return source.height > source.width;
+function sidewaysShaped(source: { width: number; height: number }): boolean {
+  return source.width > source.height;
 }
 
 /**
@@ -122,11 +122,11 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     schedule();
   }
 
-  const inPortrait = (): boolean => orientation?.matches ?? false;
+  const isSideways = (): boolean => orientation?.matches ?? false;
 
   /** 縦向きの間はフレームを予約しない。物理・結果の待ち時間・音はフレームで動くので、いっしょに止まる。 */
   function schedule(): void {
-    if (frame !== null || disposed || phase === 'done' || camera === null || inPortrait()) return;
+    if (frame !== null || disposed || phase === 'done' || camera === null || isSideways()) return;
     frame = requestAnimationFrame(onFrame);
   }
 
@@ -142,7 +142,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     const live = sim;
     const cam = camera;
     if (disposed || phase === 'done' || live === null || cam === null) return;
-    if (inPortrait()) {
+    if (isSideways()) {
       lastTime = null; // 変化の通知より先に来たフレーム: 進めずに止める。横に戻れば change か resize がまた予約する
       return;
     }
@@ -293,7 +293,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
         // 縦向きの間と、canvas が縦長の間は、新しい絵を写さない（横に戻った直後は、記録の再開が ResizeObserver による
         // canvas の大きさ直しより先に来て、縦長の絵を写してしまう）。動画は前の絵のまま続く。横長なら形が違っても
         // 写し続ける（Android のブラウザで、レース中の戻るで全画面を抜けたときなど。drawVideoFrame が動画の中に収める）
-        if (canvas === null || inPortrait() || portraitShaped(canvas)) return;
+        if (canvas === null || isSideways() || sidewaysShaped(canvas)) return;
         drawVideoFrame(c, canvas, size, { finished: finishedColors, result: resultEntries });
       },
       audio: ctx.sound.recordingStream(),
@@ -310,7 +310,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
 
   /** 縦向きの間と、ページが隠れている間は記録も止める（動画に空白ができず、結果のあとの 2 秒も進まない）。 */
   function syncRecording(): void {
-    if (inPortrait() || document.visibilityState === 'hidden') recorder?.pause();
+    if (isSideways() || document.visibilityState === 'hidden') recorder?.pause();
     else recorder?.resume();
   }
 
@@ -431,7 +431,7 @@ export function createRaceScreen(ctx: AppContext, router: Router, courseId: stri
     listen(window, 'blur', releasePointers);
     listen(document, 'visibilitychange', releasePointers);
     listen(document, 'visibilitychange', syncRecording);
-    orientation = window.matchMedia('(orientation: portrait)');
+    orientation = window.matchMedia('(orientation: landscape)');
     listen<MediaQueryListEvent>(orientation, 'change', (e) => {
       if (e.matches) {
         releasePointers();

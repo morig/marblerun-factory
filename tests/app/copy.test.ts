@@ -19,7 +19,7 @@ describe('COPY', () => {
     expect(COPY.delete).toBe('けす');
     expect(COPY.cancel).toBe('やめる');
     expect(COPY.back).toBe('もどる');
-    expect(COPY.rotate).toBe('スマホを よこむきに してね');
+    expect(COPY.rotate).toBe('スマホを たてむきに してね');
   });
 
   it('[REQ-LNG-02] the English table has the same keys and only plain English', () => {
@@ -51,7 +51,7 @@ describe('COPY', () => {
       result: 'Results',
       again: 'Again',
       edit: 'Fix up',
-      rotate: 'Turn your phone sideways',
+      rotate: 'Hold your phone upright',
       video: 'Recording',
       videoOn: 'ON',
       videoOff: 'OFF',

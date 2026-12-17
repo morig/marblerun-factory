@@ -27,7 +27,7 @@ function browserHost(): FullscreenHost {
     lockLandscape: async () => {
       // lock は TypeScript の型にないことがあり、対応しないブラウザもある
       const orientation = screen.orientation as ScreenOrientation & { lock?(orientation: string): Promise<void> };
-      await orientation.lock?.('landscape');
+      await orientation.lock?.('portrait');
     },
     addEventListener: (type, listener, options) => document.addEventListener(type, listener, options),
   };

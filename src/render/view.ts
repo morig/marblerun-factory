@@ -16,9 +16,9 @@ export interface CameraView {
   zoom: number;
 }
 
-/** zoom 1 のときの 1u あたりの px。縦 SCREEN_H (9u) がちょうど見える。 */
+/** zoom 1 のときの 1u あたりの px。短いほうの辺（縦向きなら横幅、横向きなら高さ）に SCREEN_H (9u) がちょうど見える。 */
 export function baseScale(vp: Viewport): number {
-  return vp.height / SCREEN_H;
+  return Math.min(vp.width, vp.height) / SCREEN_H;
 }
 
 /** 今の 1u あたりの px。 */

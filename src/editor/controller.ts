@@ -158,7 +158,7 @@ export class EditorController {
     // 画面が隠れた・フォーカスを失った・縦向きの「スマホを よこむきに してね」が出たら、触れている指をすべて忘れる。
     this.on(window, 'blur', () => this.cancelAll());
     this.on(document, 'visibilitychange', () => this.cancelAll());
-    this.on<MediaQueryListEvent>(window.matchMedia('(orientation: portrait)'), 'change', (e) => {
+    this.on<MediaQueryListEvent>(window.matchMedia('(orientation: landscape)'), 'change', (e) => {
       if (e.matches) this.cancelAll();
     });
 

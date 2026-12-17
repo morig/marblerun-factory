@@ -11,7 +11,7 @@ const MANIFEST_COMMON: Partial<ManifestOptions> = {
   display: 'standalone',
   // Android の Chrome のホーム画面版は、時計の列と操作バーも消した全画面で開く。iPhone は読まずに standalone のまま（REQ-APP-05）
   display_override: ['fullscreen', 'standalone'],
-  orientation: 'landscape',
+  orientation: 'portrait',
   // style.css の body の背景色
   theme_color: '#fff7e0',
   background_color: '#fff7e0',

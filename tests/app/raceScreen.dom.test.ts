@@ -92,7 +92,7 @@ beforeEach(() => {
     disconnect(): void {}
   });
   vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({
-    x: 0, y: 0, left: 0, top: 0, width: 800, height: 360, right: 800, bottom: 360, toJSON: () => ({}),
+    x: 0, y: 0, left: 0, top: 0, width: 360, height: 800, right: 360, bottom: 800, toJSON: () => ({}),
   });
 });
 
@@ -120,7 +120,7 @@ describe('the race screen and the phone\'s orientation', () => {
     const before = steps.mock.calls.length;
 
     // A resize while the overlay is up (the viewport changes shape) does not start the loop again either.
-    observed!([{ contentRect: { width: 360, height: 800 } } as ResizeObserverEntry], {} as ResizeObserver);
+    observed!([{ contentRect: { width: 800, height: 360 } } as ResizeObserverEntry], {} as ResizeObserver);
     expect(frames.size).toBe(0);
     expect(steps.mock.calls.length).toBe(before);
   });
@@ -433,7 +433,7 @@ describe('the race screen and the video recording', () => {
     runAll(at(1));
     expect(seen.length).toBeGreaterThan(0);
     expect(seen[0].source).toBe(canvas);
-    expect(seen[0].size).toEqual({ width: 1600, height: 720 }); // the screen's 800 x 360, at 720 high
+    expect(seen[0].size).toEqual({ width: 324, height: 720 }); // the screen's 360 x 800, at 720 high
     expect(seen[0]).toMatchObject({ finished: [], result: null });
 
     const result = runUntilResult(2);
@@ -479,7 +479,7 @@ describe('the race screen and the video recording', () => {
     expect(recorders[0].state).toBe('inactive');
   });
 
-  it('[REQ-RAC-13] turning back to landscape does not copy the race canvas into the video while it is still portrait-shaped', async () => {
+  it('[REQ-RAC-13] turning back upright does not copy the race canvas into the video while it is still sideways-shaped', async () => {
     const copied: Array<{ width: number; height: number }> = [];
     vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => {
       const { width, height } = source as HTMLCanvasElement;
@@ -488,22 +488,22 @@ describe('the race screen and the video recording', () => {
     const { recorders, orientation, canvas } = await mountRecorded();
     for (let n = 0; n <= 3; n++) runAll(at(n));
     expect(copied.length).toBeGreaterThan(0);
-    expect(copied.every((c) => c.width === 800 && c.height === 360)).toBe(true); // landscape pictures only so far
+    expect(copied.every((c) => c.width === 360 && c.height === 800)).toBe(true); // landscape pictures only so far
 
     orientation.turn(true);
-    observed!([{ contentRect: { width: 360, height: 800 } } as ResizeObserverEntry], {} as ResizeObserver); // resized under the overlay
-    expect(canvas).toMatchObject({ width: 360, height: 800 });
+    observed!([{ contentRect: { width: 800, height: 360 } } as ResizeObserverEntry], {} as ResizeObserver); // resized under the overlay
+    expect(canvas).toMatchObject({ width: 800, height: 360 });
     const before = copied.length;
     orientation.turn(false); // the recording resumes before the ResizeObserver has put the canvas right
     expect(recorders[0].state).toBe('recording');
     for (let n = 10; n <= 12; n++) runAll(at(n));
-    expect(copied).toHaveLength(before); // the portrait-shaped canvas is not copied
+    expect(copied).toHaveLength(before); // the sideways-shaped canvas is not copied
     expect(frames.size).toBe(2); // and the recorder keeps asking for frames: it only skips them
 
-    observed!([{ contentRect: { width: 800, height: 360 } } as ResizeObserverEntry], {} as ResizeObserver); // landscape again
+    observed!([{ contentRect: { width: 360, height: 800 } } as ResizeObserverEntry], {} as ResizeObserver); // upright again
     runAll(at(13));
     expect(copied.length).toBeGreaterThan(before);
-    expect(copied.every((c) => c.width === 800 && c.height === 360)).toBe(true); // not one portrait picture in the video
+    expect(copied.every((c) => c.width === 360 && c.height === 800)).toBe(true); // not one sideways picture in the video
   });
 
   it('[REQ-RAC-13] a frame that comes while the phone is already upright (before the change reaches us) is not copied either', async () => {
@@ -518,10 +518,10 @@ describe('the race screen and the video recording', () => {
     expect(copied).toHaveLength(before);
   });
 
-  it('[REQ-RAC-13] the video keeps taking pictures when the screen becomes another landscape shape, and skips only portrait-shaped ones', async () => {
+  it('[REQ-RAC-13] the video keeps taking pictures when the screen becomes another upright shape, and skips only sideways-shaped ones', async () => {
     const copied: unknown[] = [];
     vi.spyOn(videoFrame, 'drawVideoFrame').mockImplementation((_c, source) => void copied.push(source));
-    await mountRecorded(); // the video is 1600 x 720 (800 x 360 on the screen)
+    await mountRecorded(); // the video is 324 x 720 (360 x 800 on the screen)
     runAll(T0);
     const resize = (width: number, height: number): void =>
       observed!([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver);
@@ -531,19 +531,19 @@ describe('the race screen and the video recording', () => {
       return copied.length;
     };
 
-    resize(810, 360); // 1% wider: the same shape for the video
+    resize(364, 800); // 1% wider: the same shape for the video
     const same = copied.length;
     expect(copiedAfterFrame()).toBeGreaterThan(same);
-    // Android's browser leaving full screen (a back gesture mid-race): still landscape, another shape. drawVideoFrame
+    // Android's browser leaving full screen (a back gesture mid-race): still upright, another shape. drawVideoFrame
     // fits it inside the video, so the video does not freeze on the last picture
-    resize(800, 560);
+    resize(560, 800);
     const other = copied.length;
     expect(copiedAfterFrame()).toBeGreaterThan(other);
-    resize(360, 800); // a portrait-shaped canvas (a resize on the way to portrait): skipped
+    resize(800, 360); // a sideways-shaped canvas (a resize on the way to sideways): skipped
     const upright = copied.length;
     expect(copiedAfterFrame()).toBe(upright);
     expect(copiedAfterFrame()).toBe(upright);
-    resize(800, 360); // landscape again
+    resize(360, 800); // upright again
     expect(copiedAfterFrame()).toBeGreaterThan(upright);
   });
 

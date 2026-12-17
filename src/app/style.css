@@ -83,6 +83,7 @@ body {
 
 .list-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -278,24 +279,25 @@ body {
   gap: 16px;
 }
 
-/* コース作り（横向き。DES-12）: 左の列・中央の canvas・右の列のトレイ。見た目は見本 A */
+/* コース作り（縦向き。DES-12）: 上の行・中央の canvas・下のトレイ */
 
 .editor-screen {
-  flex-direction: row;
+  flex-direction: column;
   gap: 8px;
 }
 
 .editor-left {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: none;
-  width: 72px;
 }
 
 .editor-number {
+  min-width: 32px;
   min-height: 32px;
+  text-align: center;
   font-size: 28px;
   font-weight: 700;
   line-height: 32px;
@@ -322,14 +324,14 @@ body {
   line-height: 1.1;
 }
 
-/* 列の下寄せ（margin-top: auto）は、▶ はしらせる のすぐ上のボタンが受け持つ。「どうが」がなければ ▶ が受け持つ */
+/* 行の右寄せ（margin-left: auto）は、▶ はしらせる のすぐ左のボタンが受け持つ。「どうが」がなければ ▶ が受け持つ */
 .editor-run,
 .editor-video {
-  margin-top: auto;
+  margin-left: auto;
 }
 
 .editor-video + .editor-run {
-  margin-top: 0;
+  margin-left: 0;
 }
 
 .editor-run {
@@ -370,6 +372,7 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
   position: relative;
   flex: 1;
   min-width: 0;
+  min-height: 0;
   border-radius: 12px;
   overflow: hidden;
   background: #37474f; /* 世界の外と同じ色。canvas が描かれる前に見える */
@@ -389,18 +392,18 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
   flex-direction: column;
   gap: 4px;
   flex: none;
-  width: 88px;
 }
 
 .tray-tabs {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 4px;
   flex: none;
 }
 
 .tray-tab {
-  min-height: 30px;
+  flex: 1;
+  min-height: 34px;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -430,12 +433,13 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
 
 .tray-tiles {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: space-evenly;
   gap: 4px;
-  flex: 1;
-  min-height: 0;
-  padding: 6px 0;
+  flex: none;
+  min-height: 84px;
+  padding: 6px 4px;
   border-radius: 10px;
   background: #fbf3ea;
 }
@@ -501,7 +505,7 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
   }
 }
 
-/* 縦向きでは「スマホを よこむきに してね」を全面に出す（iOS は向きを固定できない。REQ-ENV-02） */
+/* 横向きでは「スマホを たてむきに してね」を全面に出す（iOS は向きを固定できない。REQ-ENV-02） */
 
 .rotate-overlay {
   display: none;
@@ -523,10 +527,9 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
 
 .rotate-icon {
   font-size: 18vmin;
-  transform: rotate(90deg);
 }
 
-@media (orientation: portrait) {
+@media (orientation: landscape) {
   .rotate-overlay {
     display: flex;
   }
@@ -564,11 +567,11 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
   font-size: 22px;
 }
 
-/* 丸の列はおわりボタンの右に左から並べる。増えても、先に並んだ丸は動かない */
+/* 丸の列はおわりボタンの下に左から並べる。増えても、先に並んだ丸は動かない */
 .finish-dots {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: calc(max(12px, env(safe-area-inset-left)) + 104px + 16px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px + 8px);
+  left: max(12px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -677,7 +680,9 @@ html[lang='en'] .editor-video .editor-btn-label:not(.editor-video-state) {
 
 .result-actions {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
 }
 
 .result-btn {
