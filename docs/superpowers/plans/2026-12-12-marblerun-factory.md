@@ -2300,3 +2300,50 @@ test('[REQ-CRS-04] a course saved before revision 8 with a wide or tall thumbnai
 
 - 作業ブランチに push し、main へのマージ（配信）は依頼者の確認のあとで行う
 - 依頼者に MC-25 の実機確認をお願いする
+
+## 改訂9（2026-12-19）: ホーム画面に追加のボタンを外す
+
+仕様書 10章 改訂9 の REQ-APP-01・REQ-APP-02 を実装する。依頼者が Android 実機で、一覧のボタンが案内を開くだけであること、アプリを消したあとも案内に追加のボタンが出ないことを見て決めた。
+
+### 改訂9の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない
+- 一覧の見出しは題名と「あたらしく つくる」だけ。Android の案内はいつも `GUIDE_COPY.androidMenu`、入れ終わったら `GUIDE_COPY.installed`。`GUIDE_COPY` から `openButton`・`installButton` を外す。`beforeinstallprompt` は受け取らない（preventDefault しない）
+
+### Task 35: ホーム画面に追加のボタンを外す（2026-12-19 追加）
+
+**Traces:** DES-22, REQ-APP-01, REQ-APP-02
+
+**Files:**
+- Create: `src/app/appInstalled.ts`
+- Delete: `src/app/installPrompt.ts`, `tests/app/installPrompt.test.ts`
+- Modify: `src/app/installGuide.ts`, `src/app/main.ts`, `src/app/listScreen.ts`, `src/app/router.ts`（`AppContext.installGuide` を外す）, `src/app/guideCopy.ts`, `src/app/style.css`（`.list-install`, `.install-guide-install`）
+- Test: `tests/app/appInstalled.test.ts`, `tests/app/installGuide.test.ts`, `tests/app/listScreen.test.ts`, `e2e/install.spec.ts`
+
+**Interfaces:**
+- `appInstalled.ts`: `interface AppInstalled { readonly installed: boolean; subscribe(listener: () => void): () => void }`、`watchAppInstalled(win?: Window): AppInstalled`（`appinstalled` だけを見る）
+- `showInstallGuide(parent: HTMLElement, opts: { env: AppEnv; install: AppInstalled; onPlayHere(): void }): { close(): void }`
+
+- [x] **Step 1: 失敗するテストを書く**
+```ts
+// tests/app/appInstalled.test.ts
+it('[REQ-APP-02] knows when the app was installed', ...);
+it('[REQ-APP-02] stops telling a listener once it unsubscribes', ...);
+it('[REQ-APP-02] leaves Chrome\'s own install prompt alone (the app has no install button of its own)', ...);  // defaultPrevented が false
+// tests/app/installGuide.test.ts
+it('[REQ-APP-02] on Android it shows the Chrome menu steps and no add button, even when Chrome could install', ...);  // ボタンは「このまま あそぶ」だけ
+// tests/app/listScreen.test.ts
+it('[REQ-APP-01] the header has only the title and the new-course button (no add-to-home-screen button)', ...);
+// e2e/install.spec.ts
+test('[REQ-APP-01] the guide opens again each time the page opens, and the list has no add button', ...);  // 閉じる → ボタンなし → 再読み込みで案内
+test('[REQ-APP-02] on Android the guide shows the Chrome menu steps, with no add button even when Chrome could install', ...);  // 偽の beforeinstallprompt → 手順の文・ボタンは「このまま あそぶ」だけ → appinstalled で installed の文
+```
+- [x] **Step 2: 失敗を確認** — Run: `npx playwright test e2e/install.spec.ts` / Expected: FAIL（一覧にボタンがある、`beforeinstallprompt` が preventDefault される）
+- [x] **Step 3: 実装する** — 上の Interfaces と制約のとおり
+- [x] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+- [x] **Step 5: コミット** — `git commit -m "feat(guide): drop the add-to-home-screen buttons"`
+
+### 改訂9の仕上げ
+
+- main で作業し、push（配信）は依頼者の確認のあとで行う
+- 依頼者に MC-21（Android）の実機確認をお願いする

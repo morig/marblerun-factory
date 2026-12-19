@@ -170,7 +170,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 要件: REQ-ENV-01, REQ-ENV-02, REQ-EDT-01, REQ-EDT-02, REQ-RAC-05, REQ-RAC-08, REQ-RAC-12, REQ-RAC-14, REQ-GEN-01
 - モジュール: `src/app/copy.ts`, `src/app/listScreen.ts`, `src/app/editorScreen.ts`, `src/app/raceScreen.ts`, `src/app/resultOverlay.ts`, `src/app/style.css`
 
-- 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内と一覧の「ホーム画面に追加」で、`guideCopy.ts` の `GUIDE_COPY` に置き、漢字を使う（REQ-APP-04。DES-22）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
+- 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内で（一覧の「ホーム画面に追加」は改訂9で外した）、`guideCopy.ts` の `GUIDE_COPY` に置き、漢字を使う（REQ-APP-04。DES-22）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
 - 言語（改訂6）: `COPY` は、日本語の表 `COPY_JA` と英語の表 `COPY_EN` のうち、今の言語の値が入った 1 つのオブジェクト（DES-23）。日本語はひらがなだけで、例外は縦向きの案内の「スマホ」（カタカナ。REQ-ENV-01）
 - 一覧: 「あたらしく つくる」、正方形のサムネイルとその下の番号の帯のカードを、画面の幅いっぱいに、入るだけの列で並べる（`repeat(auto-fill, minmax(min(180px, 2 列の幅), 1fr))`: カードの幅 180px 以上、少なくとも 2 列。スマホの縦向きは 2 列。下は縦にスクロール。改訂8。改訂7では縦長 9:16 のカードを決まった幅で横に並べていた）、✕ で削除（確認「けしても いい？」）。サムネイルのないコース（作れなかった・改訂8より前の横長や縦長しかない）は、一覧を開いたときにその場で作って保存し、カードに出す
 - コース作り（縦向き。改訂7）: 上の行（左から ＜ もどる、番号、↶ もどす。右寄せで ● どうが、▶ はしらせる）（REQ-EDT-01）、中央に Canvas、下にトレイ（上にタブ うごかない / うごく / ちから を横に 3 つ、その下にタイルを横に並べる）（REQ-EDT-02）。「のばす」はない
@@ -293,11 +293,11 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 ### DES-22 アプリとして使う（改訂4）
 
 - 要件: REQ-APP-01, REQ-APP-02, REQ-APP-03, REQ-APP-04, REQ-APP-05, REQ-APP-06
-- モジュール: `src/app/appEnv.ts`, `src/app/installPrompt.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `src/app/fullscreen.ts`, `src/app/backGuard.ts`
+- モジュール: `src/app/appEnv.ts`, `src/app/appInstalled.ts`, `src/app/installGuide.ts`, `src/app/guideCopy.ts`, `src/app/fullscreen.ts`, `src/app/backGuard.ts`
 
 - どこで開かれたか（`appEnv.ts`）: 起動のときに 1 回だけ、platform（UA に iPhone・iPad・iPod、または Macintosh で指で触れる → ios。Android → android。ほか → other）、phone（`(pointer: coarse)`）、installed（`navigator.standalone`、`(display-mode: standalone)`、`(display-mode: fullscreen)` のどれか）を決める。ブラウザで全画面にしても `display-mode: fullscreen` になるので、判定し直さない。案内と全画面を動かすかは、この判定だけで決める。将来ストアアプリで包んだら、ここで installed とすれば止まる（REQ-TEC-03）
-- 案内（REQ-APP-01〜04。`installGuide.ts`）: phone で installed でないとき（スマホのブラウザ）、開くたびに最初に出す（覚えておかない）。一覧の見出しにも、そのときだけ「ホーム画面に追加」のボタンを置き、押すと案内を開く。文字は `GUIDE_COPY`（おうちの方向け、漢字あり）。Android は、Chrome のインストールの確認を出すボタン。確認の準備（`beforeinstallprompt`）は `installPrompt.ts` が `main.ts` の一番最初で受け取って取っておく（物理の読み込みを待つ間に届くことがある）。確認は 1 回しか出せないので、キャンセルされたら、メニューから追加する手順の文に替える。入れ終わったら（accepted か `appinstalled`）「ホーム画面の「まーぶるらん」から開いてください」。iPhone は見出しを「遊ぶ前に、ホーム画面に追加してください」に替え、手順 4 つ（共有ボタンの絵つき。最後はアイコンから開く）と、太字の「ためしに作ったコースは、引き継がれません。」を出す（保存場所が別。REQ-TEC-09）。閉じるボタンは「ためしに あそぶ」（改訂5）。ほかはメニューの手順。Android とほかは「このまま あそぶ」で閉じる。案内の箱は、横向きの Safari の短い画面では箱の中だけ縦にスクロールする。重なりは「スマホを よこむきに してね」より下
-- 全画面（REQ-APP-05。`fullscreen.ts`）: Android のホーム画面版は、マニフェストの display_override で初めから全画面（DES-18）。Android のブラウザでは、案内の「このまま あそぶ」のタップの中で `requestFullscreen({ navigationUI: 'hide' })` を求め、なれたら `screen.orientation.lock('landscape')`。全画面から抜けたら（戻るのジェスチャーで抜けることが多い）、次の `pointerup` で 1 回求め直す。断られたら、次に触れたときにもう一度。対応しないブラウザでは何も起きない（知らせない）。iPhone のブラウザは動画のほかは全画面にできないので、案内で代える
+- 案内（REQ-APP-01〜04。`installGuide.ts`）: phone で installed でないとき（スマホのブラウザ）、開くたびに最初に出す（覚えておかない）。開き直すボタンは置かない（改訂9で一覧の「ホーム画面に追加」を外した）。文字は `GUIDE_COPY`（おうちの方向け、漢字あり）。Android は、Chrome のメニューから追加する手順の文。追加のボタンは置かない（Chrome がページから確認を出せるのは、1 回以上タップして 30 秒以上見たあとだけなので。改訂9）。`beforeinstallprompt` は受け取らない（Chrome 自身の追加の表示はそのまま出る）。`appInstalled.ts` が `appinstalled` を見張り、入れ終わったら「ホーム画面の「まーぶるらん」から開いてください」に替える。iPhone は見出しを「遊ぶ前に、ホーム画面に追加してください」に替え、手順 4 つ（共有ボタンの絵つき。最後はアイコンから開く）と、太字の「ためしに作ったコースは、引き継がれません。」を出す（保存場所が別。REQ-TEC-09）。閉じるボタンは「ためしに あそぶ」（改訂5）。ほかはメニューの手順。Android とほかは「このまま あそぶ」で閉じる。案内の箱は、横向きの Safari の短い画面では箱の中だけ縦にスクロールする。重なりは「スマホを よこむきに してね」より下
+- 全画面（REQ-APP-05。`fullscreen.ts`）: Android のホーム画面版は、マニフェストの display_override で初めから全画面（DES-18）。Android のブラウザでは、案内の「このまま あそぶ」のタップの中で `requestFullscreen({ navigationUI: 'hide' })` を求め、なれたら `screen.orientation.lock('portrait')`（改訂7。改訂4〜6 は landscape）。全画面から抜けたら（戻るのジェスチャーで抜けることが多い）、次の `pointerup` で 1 回求め直す。断られたら、次に触れたときにもう一度。対応しないブラウザでは何も起きない（知らせない）。iPhone のブラウザは動画のほかは全画面にできないので、案内で代える
 - 戻る操作（REQ-APP-06。`backGuard.ts`）: どの画面でも、今の画面の上に印の履歴（`history.state` が `{ marblerunGuard: true }`）を 1 つ積んでおく。戻るで印が消えたら（`popstate`）、URL を今の画面に書き戻して画面は変えない。印は次の `pointerup` で積み直す（Chrome は、指の操作なしで積んだ履歴を戻るで飛ばすため。触れずに 2 回続けて戻ると、2 回目は受け止められない）。ハッシュの書き換えでも `popstate` が来るが、履歴が 1 つ増えているので戻るとは見分けられる（その画面はルーターの `hashchange` が出す）。Android のホーム画面版も戻るでは閉じない（ホームへのジェスチャーで閉じる）。再読み込み（自動更新、端末が戻したタブ）で印の履歴の上で開いたときは、印を消して次に触れたときに積み直す（下の履歴は前のページのもので、戻るとページを読み直すため）
 
 ### DES-23 言語（改訂6）
