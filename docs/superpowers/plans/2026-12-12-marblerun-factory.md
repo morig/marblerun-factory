@@ -2140,3 +2140,92 @@ test('[REQ-LNG-03] on iPhone Safari the guide is English', ...);   // @playwrigh
 
 - 最終レビュー（ブランチ全体）のあと、配信の前に、依頼者に英語の文言の一覧（`COPY_EN`・`GUIDE_COPY_EN`）と、英語の画面写真を見せて確認してもらう。直しがあれば直してから、`revision-6` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する（push で配信される）
 - 依頼者に MC-22・MC-23 の実機確認をお願いする（MC-20・MC-21 も未確認のまま残っている）
+
+---
+
+## 改訂7（2026-12-19）: 縦向きに戻す
+
+仕様書 REQ-ENV-02・REQ-EDT-01・REQ-EDT-02・REQ-CRS-01 と 10章 改訂7 を実装する。縦向きの画面そのものは、試験として 2026-12-17 に main へ入れ済み（コミット ef98402）。この改訂は、仕様・設計・手動確認を縦向きに直し（Task 30）、縦向きで崩れる 3 つを直し（Task 31）、横向き前提だった E2E を縦向きに直す（Task 32）。
+
+### 改訂7の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない
+- 縦向きの画面の組み: 上の行（＜ もどる、番号、↶ もどす。右寄せで ● どうが、▶ はしらせる）、中央に Canvas、下にトレイ（タブを横に 3 つ、タイルを横に並べる）。レースは全面の Canvas に、左上の「おわり」とその下のゴールした順の丸
+- 基準倍率 `baseScale` は短い辺 / 9。`COPY.rotate` は 日本語 `スマホを たてむきに してね`、英語 `Hold your phone upright`。横向きのとき全面に出し、レース・動画記録・指の操作を止める
+- マニフェストの `orientation` は `portrait`、Android の画面固定も `portrait`
+- 新しい定数 `HANDLE_EDGE_PX = 22`（🗑 と ↻ を画面の端から内側に収める距離。`config.ts`）、`VIDEO_LAYOUT.unitWidthRatio = 1.7`（動画の丸・結果の大きさの基準 = `min(動画の高さ, 幅 × 1.7)`）
+
+### 改訂7の Review Focus
+
+- 選んだ部品が画面の端にある: 🗑 が画面の外に出て、部品を消せない → Task 31 の `handlePositions` のテスト（🗑・↻ が画面の中）
+- 縦長の動画で、8 個の丸の列と結果の板が横にはみ出す → Task 31 の `videoFrame` のテスト（縦長でも丸と板が動画の幅の中）
+- 縦向きのカウントダウンの数字が画面の幅より大きい → Task 31 の `renderer` のテスト（数字の大きさは短い辺基準）
+- 横向きにしたとき、レースと録画が止まり、縦に戻すと飛ばずに続く → 既存の raceScreen の単体テスト（向きの判定を入れ替え済み）と Task 32 の E2E
+- 一覧のサムネイルは横長（16:9）のまま。縦長のコースでは小さく見える → 今回は直さない（依頼者に相談）
+
+---
+
+### Task 30: 仕様・設計・手動確認を縦向きに直す
+
+**Traces:** DES-12, REQ-ENV-02, REQ-EDT-01, REQ-EDT-02, REQ-CRS-01
+
+**Files:**
+- Modify: 仕様書（REQ-ENV-02、REQ-CRS-01、REQ-EDT-01、REQ-EDT-02、10章 改訂7）、技術設計（DES-02、DES-12、DES-14、DES-21 の向きの記述）、`docs/superpowers/manual-checks.md`（MC-10 の注、MC-22 の文言、MC-24 を追加）、この計画
+
+この Task は文書だけ（このコミットで済み）。`node scripts/trace.mjs --strict` が「抜け 0」で通ることを確かめる。
+
+### Task 31: 縦向きで崩れる 3 つを直す
+
+**Traces:** DES-11, DES-21, REQ-EDT-03, REQ-RAC-12, REQ-RAC-13
+
+**Files:**
+- Modify: `src/render/handles.ts`, `src/render/videoFrame.ts`, `src/render/renderer.ts`, `src/config.ts`
+- Test: `tests/render/view.test.ts`（`handlePositions`）, `tests/render/videoFrame.test.ts`, `tests/render/renderer` 系（カウントダウン）
+
+**Interfaces:**
+- `handlePositions(part, view, vp)`: `rotate` と `trash` の x・y を `[HANDLE_EDGE_PX, vp.width - HANDLE_EDGE_PX]`・`[HANDLE_EDGE_PX, vp.height - HANDLE_EDGE_PX]` に収める。四すみは変えない（描画と当たり判定は同じ関数を使うので、そろったまま）
+- `drawVideoFrame`: `VIDEO_LAYOUT` の割合を掛ける基準を `unit = Math.min(size.height, VIDEO_LAYOUT.unitWidthRatio * size.width)` にする（横長の動画では今までと同じ値）
+- `Renderer.drawCountdown`: 数字の大きさの基準を `Math.min(vp.width, vp.height)` にする
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+```ts
+// tests/render/view.test.ts  describe('handlePositions')
+it('[REQ-EDT-03] keeps 🗑 and ↻ inside the canvas when the part is at the edge', ...);
+//  幅 390 × 高さ 600 の画面で、右端ぎりぎりに置いた部品でも 🗑 と ↻ の x・y が [22, 390-22]・[22, 600-22] の中。四すみは今までの計算どおり（外に出てよい）
+// tests/render/videoFrame.test.ts
+it('[REQ-RAC-13] on a tall video the finished dots and the result panel stay inside the width', ...);
+//  size 324×720 で 8 個の丸と結果を描き、丸の右端・板の右端が 324 以内、板の左端が 0 以上。size 1600×720 の既存の数字は変わらない
+// tests/render/ のカウントダウン
+it('[REQ-RAC-12] the countdown digit is sized by the short side', ...);   // 縦向き 390×844 の canvas で、文字の大きさが 390 × sizeRatio × scale
+```
+
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/render` / Expected: FAIL（🗑 が外、丸が 324 を超える、文字が高さ基準）
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり。`HANDLE_EDGE_PX`・`unitWidthRatio` は `config.ts` に。🗑 が ne の四すみの上に重なって押し分けられなくなる場合は、当たり判定の優先（`gestures.ts`）で 🗑 を先にする
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` / Expected: すべて成功
+- [ ] **Step 5: コミット** — `git commit -m "fix(render): keep 🗑 and ↻ on screen, and size the video and countdown by the short side"`
+
+### Task 32: E2E を縦向きに直す
+
+**Traces:** DES-12, REQ-ENV-02, REQ-EDT-01, REQ-EDT-02, REQ-EDT-03, REQ-RAC-05, REQ-CRS-01, REQ-CRS-02, REQ-TEC-04, REQ-APP-01
+
+**Files:**
+- Modify: `e2e/list.spec.ts`, `e2e/race.spec.ts`, `e2e/lang.spec.ts`, `e2e/editor.spec.ts`, `e2e/pwa.spec.ts`, `e2e/install.spec.ts`, `playwright.config.ts`（縦向きの機種にしてある）
+
+直すテスト（縦向きの機種で落ちる 26 件のうち、`back.spec.ts` の既知の不安定な 1 つを除く）:
+- 向きの案内: 横向きで「スマホを たてむきに してね」が見える（list・race・lang。折り返しが単語の途中でない確認も）
+- マニフェスト: `orientation: 'portrait'`（pwa）
+- 配置: 上の行のボタンがキャンバスの上、タイルがキャンバスの下（editor の REQ-EDT-01・02）、ゴールした順の丸が「おわり」の下（race の REQ-RAC-05）
+- 縦向きの視野（横 9u）に収まる位置へ置く（editor の REQ-CRS-01・02 は x = 94 → 86。AG-01 のズームの上限は 0.6 → 0.7）、🗑 の押下（EDT-03 と AG-01。Task 31 で直る）
+- 案内の「短い画面でも遊ぶボタンに届く」を縦向きの短い Safari で（install）
+
+- [ ] **Step 1: 縦向きで流して落ちる理由を確かめる** — Run: `npx playwright test`（出力はファイルへ） / Expected: 上の 25 件が落ちる
+- [ ] **Step 2: テストを直す** — 上の方針で。テストの意図（何を確かめるか）は変えず、向きと座標だけ縦向きにする
+- [ ] **Step 3: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（`back.spec.ts` の既知の不安定な 1 件は、1 ワーカーで通る）
+- [ ] **Step 4: コミット** — `git commit -m "test(e2e): check the portrait screens"`
+
+### 改訂7の仕上げ
+
+- 最終レビューは、依頼者が求めていないので呼ばない（実装者の自己レビュー）。結果の報告にその旨を書く
+- `revision-7` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する。配信後、公開サイトを確かめる
+- 依頼者に MC-24 の実機確認をお願いする（MC-20〜23 も未確認のまま残っている）

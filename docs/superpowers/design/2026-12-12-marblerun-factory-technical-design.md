@@ -29,7 +29,7 @@ TypeScript（strict）＋ Vite のシングルページ Web アプリ。フレ�
 - モジュール: `src/config.ts`
 
 - 世界座標の単位は u。原点は世界（コースの広さ）の左上、**y は下向き**、角度はラジアンで時計回りが正（Canvas と同じ）
-- 「画面1枚分」= 横 16u × 縦 9u（横向き）。描画の基準倍率 `baseScale = 表示領域の高さ(CSS px) / 9`（zoom 1 で縦 9u が見える）。横に見える幅は端末の縦横比で変わる（改訂1）
+- 描画の基準倍率 `baseScale = 表示領域の短い辺(CSS px) / 9`（zoom 1 で短い辺に 9u が見える）。縦向きの画面は横 9u で、縦は端末の縦横比で変わる（393 × 852 なら約 19.5u）。横長の画面（テスト）は高さ基準のままで、数字は変わらない（改訂7。それまでは「横 16u × 縦 9u」の横向きで、高さ基準）
 - 世界の広さは横 10 画面 × 縦 20 画面 = 160u × 180u で固定（REQ-CRS-02）。データ量と計算量を決めるのは部品の数で、広さ自体には費用がかからない
 - 調整用の定数はすべて `config.ts` に置く（値は計画の Global Constraints 参照）。素材（摩擦 0.4、反発 0.3）は全部品とマーブルで共通（REQ-PRT-12）。マーブルの密度 3、部品の密度 1 で、マーブルがドミノ（0.15×1.2u）を倒せる重さの比にする（REQ-PRT-14）
 - スピード感（REQ-RAC-11）のため重力は 40 u/s²（改訂1: 25 から。実寸換算よりは遅いが、子どもが目で追える範囲で速め）。力部品の速さは √(40/25) 倍に上げ、跳ぶ高さと届く距離を変えない。最終値は実機で子どもと調整する（MC-13）
@@ -160,7 +160,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
   - くぎは「部品を先に選び、あとでくぎ」: 選んでいない部品のくぎは当たりの対象にしない。触れれば部品に当たり、タップで部品を選び、ドラッグで部品を動かす（開いたときの縮尺では、中心にくぎを打った標準の板は幅が 36px ほどしかなく、くぎが 28px の範囲で板まるごとを覆って、板を選べず・動かせなくなるため）。部品を選んでいる間は、その部品のくぎの近くへのタップがそのくぎを選ぶ（`{kind:'nail'}`）。同じ場所からのドラッグは、くぎの上からでも部品を動かす（くぎは部品に付いてくる）
   - くぎを選んでいる間は、そのくぎが 28px 以内で最初の候補になる。ドラッグで動かし、部品の外へ引っぱり出すと抜く。部品のほかの場所へのタップは部品を選び直し、何もない所へのタップは選択を外す
   - スタート・ゴールは動かすだけなので、ハンドルを出さない
-- ハンドル位置（`render/handles.ts`。描画と当たり判定の両方が使うので描画層に置く）: 選択枠の四すみ、上辺中央から 36px 上に ↻、右上の外側に 🗑。選択枠は、部品のローカルの軸ごとに、画面上の半分の大きさが 28px（`SELECTION_MIN_HALF_PX`）を下回らない（数 px の部品でも、四すみ・↻・🗑 が指の届く間隔に離れる。大きい部品はそのまま）
+- ハンドル位置（`render/handles.ts`。描画と当たり判定の両方が使うので描画層に置く）: 選択枠の四すみ、上辺中央から 36px 上に ↻、右上の外側に 🗑。🗑 と ↻ は、画面（表示領域）の端から `HANDLE_EDGE_PX`（22px）より内側に収める（部品が端にあっても指で押せる。改訂7）。選択枠は、部品のローカルの軸ごとに、画面上の半分の大きさが 28px（`SELECTION_MIN_HALF_PX`）を下回らない（数 px の部品でも、四すみ・↻・🗑 が指の届く間隔に離れる。大きい部品はそのまま）
 - `controller.ts`（DOM）: 意図を、プレビュー表示とストアのコマンドに変える。部品のドラッグは選択していなくてもすぐ動かせる。四すみは反対側の角を固定して縦横別々に大きさを変える。↻ は中心からの角度で回す。何もない所のドラッグは上下左右のスクロール、ピンチは拡大縮小（0.25〜2倍。改訂1）。表示は見て回れる範囲（DES-15）からはみ出さない
 - トレイ（REQ-EDT-02）: タイルを押すと新しい部品が指に付いてくる。コースの上で離すと add、トレイの上で離すと取り消し。くぎのタイルは addNail
 - 拒否されたら部品を元の位置へ戻し、短く揺らす
@@ -173,12 +173,12 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 文言はすべて `copy.ts` に置き、ひらがな（と長音「ー」、空白、句読点）だけにする（REQ-ENV-01）。例外は、ブラウザで開いたときだけ出る、おうちの方向けの案内と一覧の「ホーム画面に追加」で、`guideCopy.ts` の `GUIDE_COPY` に置き、漢字を使う（REQ-APP-04。DES-22）。スタート・ゴールは文字なしで 🚩 🏁 のアイコン。コース名は番号（`seq`）
 - 言語（改訂6）: `COPY` は、日本語の表 `COPY_JA` と英語の表 `COPY_EN` のうち、今の言語の値が入った 1 つのオブジェクト（DES-23）。日本語はひらがなだけで、例外は縦向きの案内の「スマホ」（カタカナ。REQ-ENV-01）
 - 一覧: 「あたらしく つくる」、番号と横長サムネイル付きのカードを横に並べる、✕ で削除（確認「けしても いい？」）
-- コース作り（横向き。改訂1）: 左の列（上から ＜ もどる、番号、↶ もどす、● どうが、▶ はしらせる）（REQ-EDT-01）、中央に Canvas、右の列にトレイ（上にタブ うごかない / うごく / ちから、その下にタイルを縦に並べる）（REQ-EDT-02）。「のばす」はない
-- レース: 左上に「おわり」、上辺にゴールした順の色の丸の列（途中順位は出さない。REQ-RAC-05）。部品への入力は受け付けない（REQ-GEN-01）
+- コース作り（縦向き。改訂7）: 上の行（左から ＜ もどる、番号、↶ もどす。右寄せで ● どうが、▶ はしらせる）（REQ-EDT-01）、中央に Canvas、下にトレイ（上にタブ うごかない / うごく / ちから を横に 3 つ、その下にタイルを横に並べる）（REQ-EDT-02）。「のばす」はない
+- レース: 左上に「おわり」、その下にゴールした順の色の丸の列（途中順位は出さない。REQ-RAC-05。改訂7で、上辺の列から「おわり」の下に変えた）。部品への入力は受け付けない（REQ-GEN-01）
 - 結果: 「けっか」、順位順の色の列（順位なし・失格は後ろに灰色で）、「もういっかい」「なおす」（REQ-RAC-08）
 - 「● どうが」（改訂2。REQ-RAC-12）: 押すたびに ON/OFF が切り替わるボタン。ON は赤い ● と「とる」、OFF は灰色の ○ と「とらない」（「どうが」の下の文字。改訂3。ボタンの名前は「どうが」のままで、ON/OFF は aria-pressed で伝える）。状態は端末に覚えておく（`localStorage`。コースの保存ではないので `CourseRepository` は通さない）。この端末で動画を記録できない（DES-21 の `canRecord()` が false）ときはボタンを出さない
 - 「どうがを ほぞん」（改訂2。REQ-RAC-14）: 動画を記録したレースの結果にだけ出す。記録が終わるまでは「どうがを じゅんびちゅう」と薄く出して押せない（結果のあとの 2 秒の記録と、端末が動画を仕上げる時間。改訂3）。できたら「どうがを ほぞん」にし、文字が短くなってもボタンの幅は変えない（となりのボタンが動かない）。記録に失敗したら消す。保存が終わる（共有の画面が閉じる・失敗する）までの押しは無視し、素早い 2 度押しで共有の画面が重ならないようにする。終わればまた押せる
-- 縦向きでは「スマホを よこむきに してね」を全面に出す（iOS は向きを固定できないため。REQ-ENV-02。改訂1）
+- 横向きでは「スマホを たてむきに してね」を全面に出す（iOS は向きを固定できないため。REQ-ENV-02。改訂1で縦向きに出す形にし、改訂7で横向きに出す形に戻した）。レース・動画記録・指の操作は、横向きの間は止まる（`(orientation: landscape)` で判定）
 - 画面の安全領域（iPhone のノッチ等）を CSS の `env(safe-area-inset-*)` で避ける。ページの拡大・スクロールは無効化する
 
 ### DES-13 レースカメラ
@@ -213,7 +213,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/render/view.ts`, `src/render/textures.ts`, `src/render/renderer.ts`
 
 - Canvas 2D。devicePixelRatio に合わせて解像度を上げる
-- `view.ts`: 世界 ↔ 画面の変換（baseScale は表示の高さ基準）。見て回れる範囲 `explorableBounds(course)` = courseBounds を画面1枚分（横 16u・縦 9u）ずつ広げ、世界の広さで切ったもの。表示はこの範囲にクランプし、見える範囲のほうが大きい軸は中央に置く（REQ-CRS-01, REQ-CRS-02。改訂1）
+- `view.ts`: 世界 ↔ 画面の変換（baseScale は表示の短い辺基準。改訂7）。見て回れる範囲 `explorableBounds(course)` = courseBounds を画面1枚分（横 16u・縦 9u）ずつ広げ、世界の広さで切ったもの。表示はこの範囲にクランプし、見える範囲のほうが大きい軸は中央に置く（REQ-CRS-01, REQ-CRS-02。改訂1）
 - 背景（改訂1）: 世界座標に固定した模様（1u ごとの点、4u ごとの薄い線）をカメラに合わせて描く。カメラが動くと模様が流れ、速さが目に見える（REQ-RAC-11）。世界の外は暗い色で塗り、端がわかる（REQ-CRS-03）
 - 描く部品は外接矩形が画面に入るものだけ（改訂1。REQ-ENV-04）
 - 固定部品は灰色の石（グラデーション）、自由部品は木目（パターン）（REQ-PRT-02, 03）。力部品・スタート・ゴールは見本の絵柄
@@ -221,7 +221,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - 編集中はスタートの中に8色のマーブルを並べて見せる
 - 大砲の通り道（改訂2。REQ-EDT-09）: コース作りでだけ、各大砲の遅い軌跡と速い軌跡の間を半透明（透明度 25%）で塗り、両端の軌跡を玉の直径の太さの線でなぞる。部品より下、マーブルより下に描く。ドラッグ中の大砲は、指に付いている姿の位置と向きで描く（元の位置には描かない）
 - 大砲のため（改訂2。REQ-PRT-07）: ためている大砲は、ためた時間に比例して大きくなる振れ幅（最大 0.04u、毎秒 14 回）で筒の向き（前後）に震わせて描く。ためている物体（マーブル・自由部品）は描かない
-- カウントダウン（改訂2。REQ-RAC-12）: 画面の中央に白い太字の数字（濃い縁取り）を描く。大きさは表示の高さの半分 × 拡大率、透明度は DES-21 の `countdownFrame()` のとおり。記録する動画には描いた画面がそのまま映る
+- カウントダウン（改訂2。REQ-RAC-12）: 画面の中央に白い太字の数字（濃い縁取り）を描く。大きさは表示の短い辺の半分 × 拡大率（改訂7: 高さの半分から変更）、透明度は DES-21 の `countdownFrame()` のとおり。記録する動画には描いた画面がそのまま映る
 - マーブル（REQ-RAC-11。改訂1）: 色の球に、回転とともに回る白い筋を描き、転がっているのが見えるようにする。速さが 6 u/s を超えたら、直近 8 フレームの位置に薄くなる残像を描く
 - `renderThumbnail(course, w, h)`: courseBounds（＋余白）を縮小して data URL（JPEG）にする。世界全体ではなく部品のある範囲を描く（改訂1）
 
@@ -254,7 +254,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/app/pwa.ts`, `vite.config.ts`, `index.html`, `public/icon.svg`
 
 - `vite-plugin-pwa`（generateSW、自動更新）で全ファイル（Rapier の WASM を含む JS）を事前キャッシュし、オフラインで起動できる
-- マニフェスト: name・short_name「まーぶるらん」、display standalone、display_override fullscreen → standalone（改訂4。Android の Chrome のホーム画面版は時計の列と操作バーも消した全画面で開く。iPhone は display_override を読まず standalone のまま。REQ-APP-05）、orientation landscape（改訂1）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る。英語の端末のために `manifest.en.webmanifest` も出す（name・short_name・lang のほかは同じ。小さな Vite プラグインが出し、precache に入る。改訂6、DES-23）
+- マニフェスト: name・short_name「まーぶるらん」、display standalone、display_override fullscreen → standalone（改訂4。Android の Chrome のホーム画面版は時計の列と操作バーも消した全画面で開く。iPhone は display_override を読まず standalone のまま。REQ-APP-05）、orientation portrait（改訂7。改訂1では landscape。Android のホーム画面版が読む。iPhone は読まない）、アイコン 192/512（maskable を含む）と apple-touch-icon 180。アイコンは `public/icon.svg` から `@vite-pwa/assets-generator` で作る。英語の端末のために `manifest.en.webmanifest` も出す（name・short_name・lang のほかは同じ。小さな Vite プラグインが出し、precache に入る。改訂6、DES-23）
 - iOS 用の meta（apple-mobile-web-app-capable など）、`viewport-fit=cover`
 - iPhone（WebKit）と Android（Chromium）の両方を E2E のエミュレーションで確認する（REQ-ENV-03）
 
@@ -284,7 +284,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/race/countdown.ts`, `src/render/videoFrame.ts`, `src/race/recorder.ts`, `src/app/saveVideo.ts`, `src/storage/prefs.ts`
 
 - カウントダウン（REQ-RAC-12）: `countdownFrame(経過秒)` が 3, 2, 1 の数字と拡大率・透明度を返す。数字ごとに 1 秒。最初の 0.15 秒で拡大率 0.3 → 1.25 へ素早く大きくなり（透明度 1）、残りで 1.25 → 0.8 へ縮みながら透明度 1 → 0 へ消える。3 秒で終わり（null）
-- 動画の絵（REQ-RAC-13）: 記録用の canvas（高さ 720px、横は画面の縦横比、偶数）に毎フレーム、レースの canvas を縮小して写し、上辺にゴールした順の色の丸、結果を出した後は暗い幕と結果（「けっか」と順位の色の列）を描く。カウントダウンはレースの canvas に描かれているので、そのまま映る。縦向きの間と、レースの canvas が縦長の間（横に戻った直後で canvas の大きさがまだ直っていないとき）は、新しい絵を写さない（動画は前の絵のまま続く）。横長で縦横比が動画と 5% を超えて違うとき（Android のブラウザで全画面を抜けた・入ったとき、窓の大きさを変えたとき）は、伸ばさずに動画の中に収めて、余白を黒く塗る（改訂4）
+- 動画の絵（REQ-RAC-13）: 記録用の canvas（高さ 720px、横は画面の縦横比、偶数。縦向きなら縦長）に毎フレーム、レースの canvas を縮小して写し、上辺にゴールした順の色の丸（丸と結果の大きさは、動画の高さと「幅の 1.7 倍」の小さいほうに対する割合。縦長の動画で丸の列・結果の板が横にはみ出さないため。改訂7）、結果を出した後は暗い幕と結果（「けっか」と順位の色の列）を描く。カウントダウンはレースの canvas に描かれているので、そのまま映る。横向きの間と、レースの canvas が横長の間（縦に戻った直後で canvas の大きさがまだ直っていないとき）は、新しい絵を写さない（動画は前の絵のまま続く）。縦長で縦横比が動画と 5% を超えて違うとき（Android のブラウザで全画面を抜けた・入ったとき、窓の大きさを変えたとき）は、伸ばさずに動画の中に収めて、余白を黒く塗る（改訂4）
 - 記録（REQ-RAC-13）: 記録用 canvas の `captureStream(30)` に音（DES-16 の `recordingStream()`）を足し、`MediaRecorder`（mp4 を優先、なければ webm。4 Mbps、1 秒ごとにデータを受け取る）で記録する。`stopAfter(秒)` は止めていない間のフレームの時間で数えて止める。`pause()` の間は絵も描かない。`discard()` は止めて捨てる。記録が終わったら、記録用 canvas の track を止めて、canvas を 0 × 0 にして手放す（iOS は大きな canvas のメモリをすぐには返さない）。記録用の `MediaRecorder` の error は、console.warn で知らせて記録を捨てる。記録した時間（`stopAfter` と同じく、止めていない間のフレームの時間）が `VIDEO.maxSeconds`（600 秒）に達したら、`stopAfter` を待たずにそこで止める（動画はそこまでで、結果画面から保存できる）
 - 記録できるか（`canRecord()`）: `MediaRecorder` と `HTMLCanvasElement.prototype.captureStream` があり、候補の形式のどれかが使えること
 - 保存（REQ-RAC-14）: 指で触る端末（`(pointer: coarse)`）でファイルの共有ができれば共有の画面を開く（iPhone は「ビデオを保存」で写真へ）。キャンセルなら何もしない（共有の画面がすでに開いていて `InvalidStateError` で断られたときも同じ）。それ以外の失敗や、PC（マウス）ではダウンロード（`<a download>`）。ファイル名は `marblerun-YYYYMMDD-HHMMSS.mp4`（または .webm）
@@ -306,7 +306,7 @@ interface Course { schemaVersion: 1; id: string; seq: number; width: number; hei
 - モジュール: `src/app/lang.ts`, `src/app/copy.ts`, `src/app/guideCopy.ts`, `src/app/main.ts`, `vite.config.ts`
 
 - 言語の選び方（REQ-LNG-01。`lang.ts` の `detectLang`）: アドレスの `?lang=en`・`?lang=ja` があればそれ。なければ `navigator.languages` の先頭を小文字にして、`ja` で始まれば日本語、それ以外は英語。空なら日本語。起動のとき、何かを待つ前に 1 回だけ決める（`main.ts`）
-- 文言の表（REQ-LNG-02・03）: `copy.ts` に `COPY_JA`（今までの `COPY` の値。`rotate` だけ「スマホを よこむきに してね」）と `COPY_EN`、`guideCopy.ts` に `GUIDE_COPY_JA` と `GUIDE_COPY_EN`。キーは型で同じに揃える（足りないと `tsc` が落ちる）。`COPY`・`GUIDE_COPY` は今の言語の値が入った 1 つのオブジェクトで、`setLanguage` が中身を入れ替える。読み込んだ直後は日本語（既存のテストは日本語のまま動く）。画面は使うたびに（関数の中で）読む。モジュールの最上位で読むと、日本語のまま固まる
+- 文言の表（REQ-LNG-02・03）: `copy.ts` に `COPY_JA`（今までの `COPY` の値。`rotate` だけ「スマホを たてむきに してね」）と `COPY_EN`、`guideCopy.ts` に `GUIDE_COPY_JA` と `GUIDE_COPY_EN`。キーは型で同じに揃える（足りないと `tsc` が落ちる）。`COPY`・`GUIDE_COPY` は今の言語の値が入った 1 つのオブジェクトで、`setLanguage` が中身を入れ替える。読み込んだ直後は日本語（既存のテストは日本語のまま動く）。画面は使うたびに（関数の中で）読む。モジュールの最上位で読むと、日本語のまま固まる
 - 言語に合わせるもの（REQ-LNG-04。`setLanguage`）: `<html lang>`、`document.title`、`apple-mobile-web-app-title`（iPhone がホーム画面の名前に使う）、`<link rel="manifest">`（英語のときは `manifest.en.webmanifest`）。アプリ名は英語で「Marble Run」
 - 英語のマニフェスト（`vite.config.ts`）: マニフェストの中身を 1 つの定数にし、日本語は VitePWA にそのまま渡す。英語は name・short_name・lang だけ替えて、小さなプラグインが `manifest.en.webmanifest` として出す（precache に入る）。Chrome は link の href が変わると取り直すが、追加の名前が本当に変わるかは実機で確かめる（MC-22・MC-23）
 - 変えないもの: コース・保存データ・動画のファイル名（`marblerun-…`）。言語を変えても同じコースが出る。物理・描画の数字（カウントダウンなど）
