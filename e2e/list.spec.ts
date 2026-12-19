@@ -23,27 +23,35 @@ test('[REQ-CRS-04] a new course opens and then appears in the list with its numb
   await expect(page.getByTestId('course-card')).toContainText('1');
 });
 
-test('[REQ-CRS-04] the list shows square cards, two to a row across the screen', async ({ page }) => {
-  for (let i = 0; i < 3; i++) {
+test('[REQ-CRS-04] the list shows square cards, as many to a row as fit the width (at least two), filling it', async ({ page }) => {
+  for (let i = 0; i < 6; i++) {
     await page.getByRole('button', { name: 'あたらしく つくる' }).click();
     await page.getByRole('button', { name: 'もどる' }).click();
   }
   const cards = page.getByTestId('course-card');
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(6);
   const thumbs = cards.locator('.course-thumb');
   await expect(thumbs.first().locator('img')).toBeVisible();
-  const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await thumbs.nth(i).boundingBox())!));
-  expect(Math.abs(a.height - a.width)).toBeLessThanOrEqual(1); // the picture is square
-  expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(1); // the first two side by side
-  expect(b.x).toBeGreaterThan(a.x + a.width);
-  expect(c.y).toBeGreaterThan(a.y + a.height); // the third on the next row, under the first
-  expect(Math.abs(c.x - a.x)).toBeLessThanOrEqual(1);
-  const width = page.viewportSize()!.width;
-  expect(a.width * 2).toBeGreaterThan(width * 0.8); // the two fill the width, with no empty column on the right
-  expect(b.x + b.width).toBeLessThanOrEqual(width);
-  await expect(cards.first().locator('.course-number')).toBeVisible(); // the number stays in a band under the picture
+  // [width, height, columns]: phones stay at two; a foldable opened up or a tablet gets more, each card at least 180px wide.
+  const sizes = [[320, 640, 2], [393, 852, 2], [430, 932, 2], [700, 900, 3], [1000, 1300, 5]] as const;
+  for (const [width, height, columns] of sizes) {
+    await page.setViewportSize({ width, height });
+    const boxes = await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => (await thumbs.nth(i).boundingBox())!));
+    const first = boxes[0];
+    const row = boxes.filter((box) => Math.abs(box.y - first.y) <= 1);
+    expect(row.length, `${width}px wide`).toBe(columns);
+    for (const box of boxes) expect(Math.abs(box.height - box.width)).toBeLessThanOrEqual(1); // square
+    const last = row[row.length - 1];
+    const grid = (await page.locator('.course-grid').boundingBox())!;
+    expect(Math.abs(first.x - grid.x)).toBeLessThanOrEqual(1); // the row fills the list from edge to edge
+    expect(Math.abs(last.x + last.width - (grid.x + grid.width))).toBeLessThanOrEqual(1);
+    expect(boxes[columns].y).toBeGreaterThan(first.y + first.height); // the next card starts the next row
+    expect(Math.abs(boxes[columns].x - first.x)).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  const a = (await thumbs.first().boundingBox())!;
   const band = (await cards.first().locator('.course-number').boundingBox())!;
-  expect(band.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  expect(band.y).toBeGreaterThanOrEqual(a.y + a.height - 1); // the number stays in a band under the picture
   const natural = await thumbs.first().locator('img').evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }));
   expect(natural.w).toBe(natural.h); // and drawn square, not a tall picture cropped
 });

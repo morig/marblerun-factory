@@ -95,10 +95,14 @@ body {
   font-size: 28px;
 }
 
-/* 正方形のサムネイルと番号の帯のカードを、画面の幅いっぱいに 2 列で並べる。下は見切れてよく、縦にスクロールする（改訂8） */
+/*
+ * 正方形のサムネイルと番号の帯のカードを、画面の幅いっぱいに並べる。下は見切れてよく、縦にスクロールする（改訂8）。
+ * 列の数は、カードが 180px 以上で入るだけ（少なくとも 2）。スマホの縦向きは 2 列、開いた折りたたみ・タブレットは 3 列以上。
+ * min() の後ろは「2 列にしたときの幅」で、幅が 372px より狭くても 2 列のまま縮む（gap の 12px と合わせること）。
+ */
 .course-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(180px, calc((100% - 12px) / 2)), 1fr));
   align-content: start;
   gap: 12px;
   flex: 1;

@@ -2260,17 +2260,17 @@ test('[REQ-CRS-04] the list thumbnail is tall, like the portrait screen', ...); 
 - `revision-7` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する。配信後、公開サイトを確かめる
 - 依頼者に MC-24 の実機確認をお願いする（MC-20〜23 も未確認のまま残っている）
 
-## 改訂8（2026-12-19）: 一覧を正方形のタイルの 2 列にする
+## 改訂8（2026-12-19）: 一覧を正方形のタイルにし、画面の幅いっぱいに並べる
 
 仕様書 10章 改訂8 の REQ-CRS-04 を実装する。依頼者がモック（番号帯の版と札の版）を見て、番号帯の版に決めた。
 
 ### 改訂8の追加の制約
 
 - 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない
-- カードは画面の幅いっぱいの 2 列（`grid-template-columns: repeat(2, minmax(0, 1fr))`）。サムネイルは正方形（`THUMB_W = THUMB_H = 240`。画素数は縦長の 180 × 320 とほぼ同じ）、その下に今の番号の帯。✕ は今のまま右上
+- カードは画面の幅いっぱいに、入るだけの列（`grid-template-columns: repeat(auto-fill, minmax(min(180px, calc((100% - 12px) / 2)), 1fr))`。カードの幅 180px 以上、少なくとも 2 列。393px の iPhone は 2 列、700px は 3 列）。依頼者が最初の 2 列固定のあとで「画面に合わせて横に整数個」に決めた。サムネイルの画像は正方形（`THUMB_W = THUMB_H = 240`。画素数は縦長の 180 × 320 とほぼ同じ。画面のタイルの大きさではない）、その下に今の番号の帯。✕ は今のまま右上
 - 帯の高さは今のまま（あとでコース名を入れても形を変えずに済む）
 
-### Task 34: 一覧を正方形のタイルの 2 列にする（2026-12-19 追加）
+### Task 34: 一覧を正方形のタイルにし、画面の幅いっぱいに並べる（2026-12-19 追加）
 
 **Traces:** DES-12, DES-17, REQ-CRS-04
 
@@ -2288,13 +2288,13 @@ it('[REQ-CRS-04] a thumbnail saved before revision 8 (wide or tall) is not liste
 it('[REQ-CRS-04] putThumbnail saves only the thumbnail, and clears the ones from before revision 8', ...);
 it('[REQ-CRS-04] remove also deletes the thumbnails from before revision 8', ...);
 // e2e/list.spec.ts
-test('[REQ-CRS-04] the list shows square cards, two to a row across the screen', ...);   // 絵が正方形、2 枚が横に並び幅を埋める、3 枚目は次の行、番号は絵の下
+test('[REQ-CRS-04] the list shows square cards, as many to a row as fit the width (at least two), filling it', ...);   // 320・393・430px は 2 列、700px は 3 列、1000px は 5 列。絵が正方形、行が幅を端から端まで埋める、番号は絵の下
 test('[REQ-CRS-04] a course saved before revision 8 with a wide or tall thumbnail gets a square one in the list', ...);
 ```
 - [x] **Step 2: 失敗を確認** — Run: `npx vitest run tests/storage/repository.test.ts` / Expected: FAIL
 - [x] **Step 3: 実装する** — 上の Interfaces と制約のとおり
 - [x] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
-- [x] **Step 5: コミット** — `git commit -m "feat(list): square thumbnails, two to a row"`
+- [x] **Step 5: コミット** — `git commit -m "feat(list): square thumbnails, two to a row"`、`git commit -m "feat(list): as many columns as fit the width, at least two"`
 
 ### 改訂8の仕上げ
 

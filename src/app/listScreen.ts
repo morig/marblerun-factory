@@ -5,7 +5,7 @@ import { GUIDE_COPY } from './guideCopy';
 import type { AppContext, Router, Screen } from './router';
 import { makeThumbnail } from './thumbnail';
 
-/** コース一覧（DES-12）。正方形のサムネイルと番号の帯のカードを 2 列に並べる（改訂8）。カードを押すと開き、✕ は確認のあとで消す。 */
+/** コース一覧（DES-12）。正方形のサムネイルと番号の帯のカードを、画面の幅に入るだけの列（少なくとも 2）に並べる（改訂8）。カードを押すと開き、✕ は確認のあとで消す。 */
 export function createListScreen(ctx: AppContext, router: Router): Screen {
   let el: HTMLElement | null = null;
   let grid: HTMLElement | null = null;

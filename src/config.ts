@@ -77,7 +77,7 @@ export const GRID_LINE = 4;
 export const THUMB_MARGIN = 1;
 export const THUMB_JPEG_QUALITY = 0.7;
 /** コース一覧のサムネイルの大きさ（px。16:9）。 */
-/** 一覧のサムネイルの大きさ（px）。正方形（改訂8。一覧を正方形のタイルの 2 列にした。改訂7では縦長 9:16、それより前は横長）。 */
+/** 一覧のサムネイルの画像の大きさ（px。画面のタイルの大きさではない。タイルは画面の幅に合わせて伸び縮みする）。正方形（改訂8。一覧を正方形のタイルにした。改訂7では縦長 9:16、それより前は横長）。 */
 export const THUMB_W = 240;
 export const THUMB_H = 240;
 export const RESULT_DELAY_SECONDS = 1.5;
