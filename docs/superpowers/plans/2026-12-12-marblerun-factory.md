@@ -2224,6 +2224,36 @@ it('[REQ-RAC-12] the countdown digit is sized by the short side', ...);   // 縦
 - [ ] **Step 3: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功（`back.spec.ts` の既知の不安定な 1 件は、1 ワーカーで通る）
 - [ ] **Step 4: コミット** — `git commit -m "test(e2e): check the portrait screens"`
 
+### Task 33: 一覧のサムネイルを縦長にする（2026-12-19 追加）
+
+依頼者が実機確認のあとで「一覧のサムネイルは縦向きが良い」と決めた（10章 改訂7 の REQ-CRS-04）。
+
+**Traces:** DES-12, DES-17, REQ-CRS-04
+
+**Files:**
+- Modify: `src/config.ts`（`THUMB_W = 180`, `THUMB_H = 320`）, `src/storage/repository.ts`, `src/app/listScreen.ts`, `src/app/style.css`（`.course-thumb` の `aspect-ratio: 9 / 16`）
+- Test: `tests/storage/repository.test.ts`, `tests/app/listScreen.test.ts`, `e2e/list.spec.ts`
+
+**Interfaces:**
+- `CourseRepository.putThumbnail(id: string, thumbnail: string): Promise<void>` — サムネイルだけを書く
+- `IdbCourseRepository`: サムネイルのキーは `thumb-tall:<id>`。`list()` は古い `thumb:<id>` を読まない（`thumbnail: null`）。`put` でサムネイルを書くとき・`putThumbnail`・`remove` は、古い `thumb:<id>` も消す
+- 一覧: `thumbnail: null` のコースは、カードを出したあとで `get` → `makeThumbnail` → `putThumbnail` し、カードの絵を入れる
+
+- [ ] **Step 1: 失敗するテストを書く**
+```ts
+// tests/storage/repository.test.ts
+it('[REQ-CRS-04] a thumbnail saved before revision 7 (wide, under thumb:) is not listed, and goes away when a new one is saved', ...);
+it('[REQ-CRS-04] putThumbnail saves only the thumbnail', ...);   // コース本体は書かない
+// tests/app/listScreen.test.ts
+it('[REQ-CRS-04] a course without a thumbnail gets one made and saved, and the card shows it', ...);
+// e2e/list.spec.ts
+test('[REQ-CRS-04] the list thumbnail is tall, like the portrait screen', ...);   // 絵の高さ > 幅（表示も、画像そのものも）
+```
+- [ ] **Step 2: 失敗を確認** — Run: `npx vitest run tests/storage tests/app/listScreen.test.ts` / Expected: FAIL
+- [ ] **Step 3: 実装する** — 上の Interfaces のとおり
+- [ ] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test e2e/list.spec.ts` / Expected: すべて成功
+- [ ] **Step 5: コミット** — `git commit -m "feat(list): tall thumbnails, remade for courses saved before"`
+
 ### 改訂7の仕上げ
 
 - 最終レビューは、依頼者が求めていないので呼ばない（実装者の自己レビュー）。結果の報告にその旨を書く
