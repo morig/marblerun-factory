@@ -84,15 +84,18 @@ test('[REQ-RAC-12][REQ-RAC-13][REQ-RAC-14] record a race: switch on, count down,
     Object.defineProperty(Navigator.prototype, 'canShare', { configurable: true, value: undefined });
   });
 
-  // The switch sits directly above ▶ はしらせる, in the same column, with the same size, and the column fits the screen.
+  // The switch sits directly left of ▶ はしらせる, in the same top row, with the same width, and the row fits the screen.
   const toggle = (await toggleOf(page).boundingBox())!;
   const run = (await page.getByRole('button', { name: 'はしらせる' }).boundingBox())!;
   const undo = (await page.getByRole('button', { name: 'もどす' }).boundingBox())!;
   expect(toggle.width).toBe(run.width);
   expect(toggle.height).toBe(undo.height);
-  expect(toggle.y + toggle.height).toBeLessThanOrEqual(run.y);
-  expect(run.y - (toggle.y + toggle.height)).toBeLessThan(16);
-  expect(run.y + run.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(toggle.x + toggle.width).toBeLessThanOrEqual(run.x);
+  expect(run.x - (toggle.x + toggle.width)).toBeLessThan(16);
+  expect(toggle.y).toBeLessThan(run.y + run.height); // the same row: they overlap vertically
+  expect(run.y).toBeLessThan(toggle.y + toggle.height);
+  expect(undo.x + undo.width).toBeLessThanOrEqual(toggle.x);
+  expect(run.x + run.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   // grey ○ when off, red ● when on
   const iconColor = (): Promise<string> => toggleOf(page).locator('.editor-btn-icon').evaluate((el) => getComputedStyle(el).color);
   await expect(toggleOf(page).locator('.editor-btn-icon')).toHaveText('○');

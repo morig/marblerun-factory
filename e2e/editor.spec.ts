@@ -114,22 +114,36 @@ async function scrollLeft(page: Page, times: number): Promise<void> {
   }
 }
 
-test('[REQ-EDT-01] the left column shows back, the course number, undo and run', async ({ page }) => {
+test('[REQ-EDT-01] the top row shows back, the course number, undo and run, above the canvas', async ({ page }) => {
   const canvas = (await page.locator('canvas').boundingBox())!;
+  const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
   for (const n of ['もどる', 'もどす', 'はしらせる']) {
     const b = (await page.getByRole('button', { name: n }).boundingBox())!;
-    expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + 1);
+    expect(b.y + b.height).toBeLessThanOrEqual(canvas.y + 1);
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+    boxes[n] = b;
   }
+  const number = (await page.getByTestId('course-number').boundingBox())!;
+  expect(number.y + number.height).toBeLessThanOrEqual(canvas.y + 1);
+  // one row: back at the left end, then the number and undo, and run at the right end
+  expect(boxes['もどる'].x).toBeLessThan(number.x);
+  expect(number.x).toBeLessThan(boxes['もどす'].x);
+  expect(boxes['もどす'].x).toBeLessThan(boxes['はしらせる'].x);
   await expect(page.getByTestId('course-number')).toHaveText('1');
 });
 
-test('[REQ-EDT-02] each tray tab shows its parts', async ({ page }) => {
+test('[REQ-EDT-02] each tray tab shows its parts, in the tray under the canvas', async ({ page }) => {
   await page.getByRole('tab', { name: 'うごく' }).click();
   const canvas = (await page.locator('canvas').boundingBox())!;
   for (const t of ['rect', 'circle', 'triangle', 'nail']) {
     await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
-    expect((await page.getByTestId(`tile-${t}`).boundingBox())!.x).toBeGreaterThanOrEqual(canvas.x + canvas.width - 1);
+    const tile = (await page.getByTestId(`tile-${t}`).boundingBox())!;
+    expect(tile.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
+    expect(tile.x + tile.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1); // the row of tiles fits the screen width
   }
+  const tab = (await page.getByRole('tab', { name: 'うごく' }).boundingBox())!;
+  expect(tab.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
   await page.getByRole('tab', { name: 'ちから' }).click();
   for (const t of ['spring', 'cannon', 'fan']) await expect(page.getByTestId(`tile-${t}`)).toBeVisible();
 });
@@ -222,8 +236,21 @@ test('[REQ-EDT-03][REQ-PRT-11] tap selects, drag moves, corner resizes, rotate t
   expect(await partById(page, id)).toBeUndefined();
 });
 
+test('[REQ-EDT-03] a part at the right edge of a portrait screen can still be rotated and deleted: ↻ and 🗑 are pulled onto the screen', async ({ page }) => {
+  const id = await place(page, 'うごかない', 'rect', (await rightEdge(page)) - 1, 8);
+  await tap(page, await worldPoint(page, (await partById(page, id))!.x, 8));
+  const box = await canvasBox(page);
+  for (const handle of ['rotate', 'trash'] as const) {
+    const at = await handleAt(page, id, handle);
+    expect(at.x).toBeLessThanOrEqual(box.x + box.width - 1);
+    expect(at.x).toBeGreaterThanOrEqual(box.x + 1);
+  }
+  await tap(page, await handleAt(page, id, 'trash'));
+  expect(await partById(page, id)).toBeUndefined();
+});
+
 test('[AG-01][REQ-EDT-03][REQ-PRT-04] a plank nailed at its centre can be selected, moved and deleted at the opening zoom, and its nail moved: tap the plank, tap the nail, drag', async ({ page }) => {
-  expect((await view(page)).zoom).toBeLessThan(0.6); // the opening view: a default plank is a thumb wide
+  expect((await view(page)).zoom).toBeLessThan(0.7); // the opening view (about 13u across a portrait screen): a default plank is a thumb wide
   const id = await place(page, 'うごく', 'rect', 80, 10);
   const selection = () => page.evaluate(() => (window.__mr as unknown as Mr).store.selection);
   const nails = async () => ((await partById(page, id)) as Extract<Part, { kind: 'shape' }>).nails;
@@ -286,7 +313,7 @@ test('[REQ-EDT-05][REQ-EDT-08][AG-02] a free part placed in mid-air stays put an
 
 test('[REQ-CRS-02] the view scrolls one screen beyond the parts but no further, and the area grows when a part is placed near its edge', async ({ page }) => {
   // A new course's explorable area is about as wide as the first view, so first give it room to scroll sideways.
-  await place(page, 'うごかない', 'rect', 94, 6);
+  await place(page, 'うごかない', 'rect', 86, 6);
   await scrollLeft(page, 6);
   const firstEdge = await rightEdge(page);
   expect(firstEdge).toBeCloseTo(await explorableMaxX(page), 3);
@@ -301,7 +328,7 @@ test('[REQ-CRS-02] the view scrolls one screen beyond the parts but no further, 
 
 test('[REQ-CRS-01] scrolling empty space moves the view horizontally and vertically', async ({ page }) => {
   // Room to scroll sideways (see the test above).
-  await place(page, 'うごかない', 'rect', 94, 6);
+  await place(page, 'うごかない', 'rect', 86, 6);
   const before = await view(page);
   const box = await canvasBox(page);
   const from = { x: box.x + box.width / 2, y: (await worldPoint(page, 0, 15)).y };

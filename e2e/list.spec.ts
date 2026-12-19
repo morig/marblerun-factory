@@ -35,14 +35,15 @@ test('[REQ-CRS-04] deleting a course asks for confirmation first', async ({ page
   await expect(page.getByTestId('course-card')).toHaveCount(0);
 });
 
-test('[REQ-ENV-02] portrait shows the rotate overlay', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByText('スマホを よこむきに してね')).toBeVisible();
+test('[REQ-ENV-02] landscape shows the rotate overlay, and portrait does not', async ({ page }) => {
+  await expect(page.getByText('スマホを たてむきに してね')).toBeHidden();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByText('スマホを たてむきに してね')).toBeVisible();
 });
 
 test('[REQ-ENV-02] the rotate message breaks only between words, never inside one', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const lines = await page.getByText('スマホを よこむきに してね').evaluate((el) => {
+  await page.setViewportSize({ width: 420, height: 400 }); // just wider than tall: the message is about as wide as the short side, so it has to wrap
+  const lines = await page.getByText('スマホを たてむきに してね').evaluate((el) => {
     const node = el.firstChild as Text;
     const out: string[] = [];
     let top = Number.NaN;
@@ -59,7 +60,7 @@ test('[REQ-ENV-02] the rotate message breaks only between words, never inside on
     }
     return out.map((line) => line.trim());
   });
-  const words = ['スマホを', 'よこむきに', 'してね'];
+  const words = ['スマホを', 'たてむきに', 'してね'];
   for (const line of lines) for (const word of line.split(' ')) expect(words).toContain(word);
 });
 

@@ -90,10 +90,10 @@ test.describe('an English device', () => {
   });
 });
 
-test('[REQ-APP-01] on a short landscape Safari screen the play button can still be reached', async ({ page }) => {
+test('[REQ-APP-01] on a short portrait Safari screen the play button can still be reached', async ({ page }) => {
   await page.goto('./');
   await skipUnlessCoarse(page);
-  await page.setViewportSize({ width: 852, height: 330 });
+  await page.setViewportSize({ width: 390, height: 520 });
   await playHere(page).scrollIntoViewIfNeeded();
   await playHere(page).click();
   await expect(guide(page)).toHaveCount(0);

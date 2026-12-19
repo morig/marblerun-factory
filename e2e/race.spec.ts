@@ -123,7 +123,7 @@ test('[REQ-RAC-05][REQ-RAC-08] finished marbles appear in order, then the result
   }
 });
 
-test('[REQ-RAC-05] the おわり button is at the top left and the finish dots run along the top edge', async ({ page }) => {
+test('[REQ-RAC-05] the おわり button is at the top left and the finish dots run in one row just under it', async ({ page }) => {
   await openRace(page, quickCourse);
   await expect(page.getByTestId('finish-dot')).toHaveCount(8, { timeout: 10_000 });
   const canvas = (await page.locator('canvas').boundingBox())!;
@@ -132,9 +132,13 @@ test('[REQ-RAC-05] the おわり button is at the top left and the finish dots r
   expect(end.y).toBeLessThan(canvas.y + canvas.height * 0.25);
   const dots = await page.getByTestId('finish-dot').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
   for (const d of dots) expect(d.y + d.height).toBeLessThan(canvas.y + canvas.height * 0.25);
-  // One row, in finish order, left to right, clear of the おわり button.
+  // One row, in finish order, left to right, under the おわり button (8 dots do not fit beside it on a portrait screen) and inside the screen.
   for (let i = 1; i < dots.length; i++) expect(dots[i].x).toBeGreaterThan(dots[i - 1].x);
-  expect(dots[0].x).toBeGreaterThan(end.x + end.width);
+  for (const d of dots) {
+    expect(d.y).toBeGreaterThanOrEqual(end.y + end.height);
+    expect(d.y).toBe(dots[0].y);
+    expect(d.x + d.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+  }
 });
 
 test('[REQ-RAC-08][REQ-PHY-05] もういっかい restarts the race on the same course', async ({ page }) => {
@@ -251,7 +255,7 @@ test('[REQ-ENV-04] leaving the race mid-way stops it without errors', async ({ p
   await expect(page.locator('canvas')).toHaveCount(0);
 });
 
-test('[REQ-ENV-02] the race stands still behind the スマホを よこむきに してね overlay and carries on, without a jump, when the phone is turned back', async ({ page }) => {
+test('[REQ-ENV-02] the race stands still behind the スマホを たてむきに してね overlay and carries on, without a jump, when the phone is turned back', async ({ page }) => {
   // A long fall with nothing to land on: still running for the whole test.
   await openRace(page, { goal: { y: 170, w: 3 } });
   const state = () =>
@@ -261,9 +265,9 @@ test('[REQ-ENV-02] the race stands still behind the スマホを よこむきに
     });
   await expect.poll(async () => (await state()).time).toBeGreaterThan(0.2); // running
 
-  const landscape = page.viewportSize()!;
-  await page.setViewportSize({ width: landscape.height, height: landscape.width });
-  await expect(page.getByText('スマホを よこむきに してね')).toBeVisible();
+  const upright = page.viewportSize()!;
+  await page.setViewportSize({ width: upright.height, height: upright.width }); // the phone is turned sideways
+  await expect(page.getByText('スマホを たてむきに してね')).toBeVisible();
   await page.waitForTimeout(150); // let the frame that was already on its way land
   const frozen = await state();
   await page.waitForTimeout(500);
@@ -272,8 +276,8 @@ test('[REQ-ENV-02] the race stands still behind the スマホを よこむきに
   expect(still.ys).toEqual(frozen.ys); // ...so no marble moved
 
   const turnedBack = (await state()).now;
-  await page.setViewportSize(landscape);
-  await expect(page.getByText('スマホを よこむきに してね')).toBeHidden();
+  await page.setViewportSize(upright);
+  await expect(page.getByText('スマホを たてむきに してね')).toBeHidden();
   await expect.poll(async () => (await state()).time).toBeGreaterThan(frozen.time); // it runs again
   const resumed = await state();
   expect(resumed.ys[0]).toBeGreaterThan(frozen.ys[0]);

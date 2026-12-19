@@ -107,14 +107,16 @@ test.describe('an English device', () => {
     await expectNothingCutOff(page);
   });
 
-  test('[REQ-LNG-02] the portrait message is English and fits the screen', async ({ page }) => {
+  test('[REQ-LNG-02] the landscape message is English and fits the screen', async ({ page }) => {
     await page.goto('./');
-    await page.setViewportSize({ width: 390, height: 844 });
-    const message = page.getByText('Turn your phone sideways');
+    await page.setViewportSize({ width: 844, height: 390 });
+    const message = page.getByText('Hold your phone upright');
     await expect(message).toBeVisible();
     const box = (await message.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.x + box.width).toBeLessThanOrEqual(844);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(390);
   });
 
   test('[REQ-LNG-04] a course made in Japanese is still there in English', async ({ page }) => {
