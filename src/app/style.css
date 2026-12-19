@@ -95,10 +95,11 @@ body {
   font-size: 28px;
 }
 
+/* 正方形のサムネイルと番号の帯のカードを、画面の幅いっぱいに 2 列で並べる。下は見切れてよく、縦にスクロールする（改訂8） */
 .course-grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 12px;
   flex: 1;
   min-height: 0;
@@ -109,7 +110,7 @@ body {
 
 .course-card {
   position: relative;
-  width: clamp(140px, 28vw, 260px);
+  min-width: 0;
 }
 
 .course-open {
@@ -129,7 +130,7 @@ body {
 .course-thumb {
   display: block;
   width: 100%;
-  aspect-ratio: 9 / 16; /* THUMB_W × THUMB_H と同じ形（縦長。改訂7） */
+  aspect-ratio: 1 / 1; /* THUMB_W × THUMB_H と同じ形（正方形。改訂8） */
   background: #e8dcc0; /* サムネイルがまだないときの無地 */
 }
 

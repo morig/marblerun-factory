@@ -23,57 +23,76 @@ test('[REQ-CRS-04] a new course opens and then appears in the list with its numb
   await expect(page.getByTestId('course-card')).toContainText('1');
 });
 
-test('[REQ-CRS-04] the list thumbnail is tall, like the portrait screen', async ({ page }) => {
-  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
-  await page.getByRole('button', { name: 'もどる' }).click();
-  const img = page.getByTestId('course-card').locator('img');
-  await expect(img).toBeVisible();
-  const box = (await img.boundingBox())!;
-  expect(box.height).toBeGreaterThan(box.width * 1.5); // shown 9:16
-  const natural = await img.evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }));
-  expect(natural.h).toBeGreaterThan(natural.w * 1.5); // and drawn tall, not a wide picture cropped
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+test('[REQ-CRS-04] the list shows square cards, two to a row across the screen', async ({ page }) => {
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+    await page.getByRole('button', { name: 'もどる' }).click();
+  }
+  const cards = page.getByTestId('course-card');
+  await expect(cards).toHaveCount(3);
+  const thumbs = cards.locator('.course-thumb');
+  await expect(thumbs.first().locator('img')).toBeVisible();
+  const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await thumbs.nth(i).boundingBox())!));
+  expect(Math.abs(a.height - a.width)).toBeLessThanOrEqual(1); // the picture is square
+  expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(1); // the first two side by side
+  expect(b.x).toBeGreaterThan(a.x + a.width);
+  expect(c.y).toBeGreaterThan(a.y + a.height); // the third on the next row, under the first
+  expect(Math.abs(c.x - a.x)).toBeLessThanOrEqual(1);
+  const width = page.viewportSize()!.width;
+  expect(a.width * 2).toBeGreaterThan(width * 0.8); // the two fill the width, with no empty column on the right
+  expect(b.x + b.width).toBeLessThanOrEqual(width);
+  await expect(cards.first().locator('.course-number')).toBeVisible(); // the number stays in a band under the picture
+  const band = (await cards.first().locator('.course-number').boundingBox())!;
+  expect(band.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+  const natural = await thumbs.first().locator('img').evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }));
+  expect(natural.w).toBe(natural.h); // and drawn square, not a tall picture cropped
 });
 
-test('[REQ-CRS-04] a course saved before revision 7 with a wide thumbnail gets a tall one in the list', async ({ page }) => {
-  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
-  await page.getByRole('button', { name: 'もどる' }).click();
-  await expect(page.getByTestId('course-card').locator('img')).toBeVisible();
-  // Put it back as it was stored before revision 7: a 320 x 180 picture under thumb:<id>, none under the new key.
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('marblerun');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('kv', 'readwrite');
-          const kv = tx.objectStore('kv');
-          const keys = kv.getAllKeys();
-          keys.onsuccess = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = 320;
-            canvas.height = 180;
-            for (const key of keys.result as string[]) {
-              if (!key.startsWith('thumb-tall:')) continue;
-              kv.delete(key);
-              kv.put(canvas.toDataURL('image/jpeg'), `thumb:${key.slice('thumb-tall:'.length)}`);
-            }
+test('[REQ-CRS-04] a course saved before revision 8 with a wide or tall thumbnail gets a square one in the list', async ({ page }) => {
+  for (const [oldPrefix, w, h] of [['thumb:', 320, 180], ['thumb-tall:', 180, 320]] as const) {
+    await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+    await page.getByRole('button', { name: 'もどる' }).click();
+    await expect(page.getByTestId('course-card').locator('img').first()).toBeVisible();
+    // Put it back as it was stored before revision 8: a picture of the old shape under the old key, none under the new key.
+    await page.evaluate(
+      ([prefix, width, height]) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('marblerun');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('kv', 'readwrite');
+            const kv = tx.objectStore('kv');
+            const keys = kv.getAllKeys();
+            keys.onsuccess = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = width;
+              canvas.height = height;
+              for (const key of keys.result as string[]) {
+                if (!key.startsWith('thumb-square:')) continue;
+                kv.delete(key);
+                kv.put(canvas.toDataURL('image/jpeg'), `${prefix}${key.slice('thumb-square:'.length)}`);
+              }
+            };
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
           };
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-  );
-  await page.reload();
-  const img = page.getByTestId('course-card').locator('img');
-  await expect(img).toBeVisible();
-  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight > el.naturalWidth)).toBe(true);
-  await page.reload(); // and it was saved: still tall, straight from storage
-  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight > el.naturalWidth)).toBe(true);
+        }),
+      [oldPrefix, w, h] as const,
+    );
+    await page.reload();
+    const img = page.getByTestId('course-card').locator('img').first();
+    await expect(img).toBeVisible();
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight === el.naturalWidth)).toBe(true);
+    await page.reload(); // and it was saved: still square, straight from storage
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight === el.naturalWidth)).toBe(true);
+    await page.getByRole('button', { name: 'けす' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: 'けす' }).click();
+    await expect(page.getByTestId('course-card')).toHaveCount(0);
+  }
 });
 
 test('[REQ-CRS-04] deleting a course asks for confirmation first', async ({ page }) => {

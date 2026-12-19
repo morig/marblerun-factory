@@ -5,7 +5,7 @@ import { GUIDE_COPY } from './guideCopy';
 import type { AppContext, Router, Screen } from './router';
 import { makeThumbnail } from './thumbnail';
 
-/** コース一覧（DES-12）。番号と縦長サムネイルのカードを並べる。カードを押すと開き、✕ は確認のあとで消す。 */
+/** コース一覧（DES-12）。正方形のサムネイルと番号の帯のカードを 2 列に並べる（改訂8）。カードを押すと開き、✕ は確認のあとで消す。 */
 export function createListScreen(ctx: AppContext, router: Router): Screen {
   let el: HTMLElement | null = null;
   let grid: HTMLElement | null = null;
@@ -37,7 +37,7 @@ export function createListScreen(ctx: AppContext, router: Router): Screen {
   }
 
   /**
-   * サムネイルのないコース（作れなかった・改訂7より前の横長しかない）は、ここで作って保存し、カードに入れる（DES-12, DES-17）。
+   * サムネイルのないコース（作れなかった・改訂8より前の横長や縦長しかない）は、ここで作って保存し、カードに入れる（DES-12, DES-17）。
    * サムネイルだけを書く（putThumbnail）ので、開いたばかりのコースを古い版で上書きしない。
    */
   async function remakeMissingThumbnails(items: CourseListItem[]): Promise<void> {

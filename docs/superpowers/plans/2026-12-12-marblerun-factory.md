@@ -2259,3 +2259,44 @@ test('[REQ-CRS-04] the list thumbnail is tall, like the portrait screen', ...); 
 - 最終レビューは、依頼者が求めていないので呼ばない（実装者の自己レビュー）。結果の報告にその旨を書く
 - `revision-7` を main へローカルでマージし、`npm run check` と `npx playwright test` が通ってから push する。配信後、公開サイトを確かめる
 - 依頼者に MC-24 の実機確認をお願いする（MC-20〜23 も未確認のまま残っている）
+
+## 改訂8（2026-12-19）: 一覧を正方形のタイルの 2 列にする
+
+仕様書 10章 改訂8 の REQ-CRS-04 を実装する。依頼者がモック（番号帯の版と札の版）を見て、番号帯の版に決めた。
+
+### 改訂8の追加の制約
+
+- 上の Global Constraints はすべてそのまま有効。新しいパッケージは足さない
+- カードは画面の幅いっぱいの 2 列（`grid-template-columns: repeat(2, minmax(0, 1fr))`）。サムネイルは正方形（`THUMB_W = THUMB_H = 240`。画素数は縦長の 180 × 320 とほぼ同じ）、その下に今の番号の帯。✕ は今のまま右上
+- 帯の高さは今のまま（あとでコース名を入れても形を変えずに済む）
+
+### Task 34: 一覧を正方形のタイルの 2 列にする（2026-12-19 追加）
+
+**Traces:** DES-12, DES-17, REQ-CRS-04
+
+**Files:**
+- Modify: `src/config.ts`（`THUMB_W = 240`, `THUMB_H = 240`）, `src/storage/repository.ts`, `src/app/listScreen.ts`（説明のみ）, `src/app/style.css`（`.course-grid`, `.course-card`, `.course-thumb`）
+- Test: `tests/storage/repository.test.ts`, `e2e/list.spec.ts`
+
+**Interfaces:**
+- `IdbCourseRepository`: サムネイルのキーは `thumb-square:<id>`。`list()` は前の `thumb:<id>`・`thumb-tall:<id>` を読まない（`thumbnail: null`。一覧が正方形で作り直す）。`put` でサムネイルを書くとき・`putThumbnail`・`remove` は、前の 2 つも消す
+
+- [x] **Step 1: 失敗するテストを書く**
+```ts
+// tests/storage/repository.test.ts
+it('[REQ-CRS-04] a thumbnail saved before revision 8 (wide or tall) is not listed, and goes away when a new one is saved', ...);
+it('[REQ-CRS-04] putThumbnail saves only the thumbnail, and clears the ones from before revision 8', ...);
+it('[REQ-CRS-04] remove also deletes the thumbnails from before revision 8', ...);
+// e2e/list.spec.ts
+test('[REQ-CRS-04] the list shows square cards, two to a row across the screen', ...);   // 絵が正方形、2 枚が横に並び幅を埋める、3 枚目は次の行、番号は絵の下
+test('[REQ-CRS-04] a course saved before revision 8 with a wide or tall thumbnail gets a square one in the list', ...);
+```
+- [x] **Step 2: 失敗を確認** — Run: `npx vitest run tests/storage/repository.test.ts` / Expected: FAIL
+- [x] **Step 3: 実装する** — 上の Interfaces と制約のとおり
+- [x] **Step 4: 通ることを確認** — Run: `npm run check` と `npx playwright test` / Expected: すべて成功
+- [x] **Step 5: コミット** — `git commit -m "feat(list): square thumbnails, two to a row"`
+
+### 改訂8の仕上げ
+
+- 作業ブランチに push し、main へのマージ（配信）は依頼者の確認のあとで行う
+- 依頼者に MC-25 の実機確認をお願いする
