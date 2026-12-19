@@ -1,6 +1,6 @@
 import type { AppEnv } from './appEnv';
+import type { AppInstalled } from './appInstalled';
 import { GUIDE_COPY } from './guideCopy';
-import type { InstallPrompt } from './installPrompt';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -28,12 +28,13 @@ function paragraph(text: string, testid?: string): HTMLParagraphElement {
 
 /**
  * ホーム画面に追加の案内（REQ-APP-01〜04, DES-22）。おうちの方向けで、文字は GUIDE_COPY から入れる。
- * Android は Chrome の確認を出すボタン、iPhone は「先に追加する」手順と、ためしに作ったコースが引き継がれないこと、
- * それ以外はメニューの手順。「このまま あそぶ」（iPhone は「ためしに あそぶ」）で閉じて onPlayHere を呼ぶ。
+ * Android は Chrome のメニューから追加する手順（追加のボタンは置かない。改訂9）で、入れ終わったら「アイコンから開いて」に替える。
+ * iPhone は「先に追加する」手順と、ためしに作ったコースが引き継がれないこと、それ以外はメニューの手順。
+ * 「このまま あそぶ」（iPhone は「ためしに あそぶ」）で閉じて onPlayHere を呼ぶ。
  */
 export function showInstallGuide(
   parent: HTMLElement,
-  opts: { env: AppEnv; install: InstallPrompt; onPlayHere(): void },
+  opts: { env: AppEnv; install: AppInstalled; onPlayHere(): void },
 ): { close(): void } {
   const { env, install } = opts;
 
@@ -62,42 +63,8 @@ export function showInstallGuide(
   // iPhone でブラウザのまま作ったコースはホーム画面版に出ないので、「ためし」と呼ぶ
   play.textContent = env.platform === 'ios' ? GUIDE_COPY.iosPlayHere : GUIDE_COPY.playHere;
 
-  /** Android: 確認を出している間（押しの 2 重を防ぐ）と、入れ終えたか。 */
-  let prompting = false;
-  let accepted = false;
-
   function renderAndroid(): void {
-    if (accepted || install.installed) {
-      body.replaceChildren(paragraph(GUIDE_COPY.installed));
-      return;
-    }
-    if (install.available || prompting) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn btn-primary install-guide-install';
-      button.dataset.testid = 'install-button';
-      button.textContent = GUIDE_COPY.installButton;
-      button.disabled = prompting;
-      button.addEventListener('click', () => void askChrome());
-      body.replaceChildren(button);
-      return;
-    }
-    body.replaceChildren(paragraph(GUIDE_COPY.androidMenu));
-  }
-
-  async function askChrome(): Promise<void> {
-    if (prompting) return;
-    prompting = true;
-    renderAndroid();
-    let outcome: Awaited<ReturnType<InstallPrompt['prompt']>> = 'unavailable';
-    try {
-      outcome = await install.prompt();
-    } catch (e) {
-      console.warn('install prompt failed', e);
-    }
-    prompting = false;
-    accepted = outcome === 'accepted';
-    renderAndroid();
+    body.replaceChildren(paragraph(install.installed ? GUIDE_COPY.installed : GUIDE_COPY.androidMenu));
   }
 
   function renderIos(): void {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GUIDE_COPY } from '../../src/app/guideCopy';
+import { COPY } from '../../src/app/copy';
 import { createListScreen } from '../../src/app/listScreen';
 import type { AppContext, Router } from '../../src/app/router';
 import { SoundPlayer } from '../../src/audio/sound';
@@ -12,7 +12,7 @@ import type { CourseListItem, CourseRepository } from '../../src/storage/reposit
 vi.mock('../../src/app/thumbnail', () => ({ makeThumbnail: (course: Course) => `data:made-${course.id}` }));
 
 /** repo と autosaver の呼び出し順を log に残す偽物。 */
-function setup(items: CourseListItem[], installGuide?: () => void, courses: Course[] = []) {
+function setup(items: CourseListItem[], courses: Course[] = []) {
   const log: string[] = [];
   let current = items;
   const repo: CourseRepository = {
@@ -35,7 +35,6 @@ function setup(items: CourseListItem[], installGuide?: () => void, courses: Cour
     repo,
     autosaver: { flush: async () => void log.push('flush') },
     sound: new SoundPlayer(() => null), // 音なし
-    installGuide,
   } as unknown as AppContext;
   const go = vi.fn();
   const router = { go } as unknown as Router;
@@ -70,7 +69,7 @@ describe('list screen', () => {
 
   it('[REQ-CRS-04] a course without a thumbnail gets one made and saved, and the card shows it', async () => {
     // e.g. a course saved before revision 7, whose thumbnail was wide
-    const { root, log } = setup([item('a', 2, 'data:kept'), item('b', 1)], undefined, [createCourse(2, { id: 'a' }), createCourse(1, { id: 'b' })]);
+    const { root, log } = setup([item('a', 2, 'data:kept'), item('b', 1)], [createCourse(2, { id: 'a' }), createCourse(1, { id: 'b' })]);
     await settle();
     await settle();
     expect(log.filter((l) => l.startsWith('putThumbnail'))).toEqual(['putThumbnail:b:data:made-b']); // only the one that had none
@@ -111,17 +110,9 @@ describe('list screen', () => {
     expect(root.querySelectorAll('[data-testid="course-card"]')).toHaveLength(1);
   });
 
-  it('[REQ-APP-01] the list has the add-to-home-screen button only when the guide is offered', () => {
-    const installGuide = vi.fn();
-    const { root } = setup([], installGuide);
-    const open = root.querySelector<HTMLButtonElement>('[data-testid="open-install-guide"]');
-    expect(open).not.toBeNull();
-    expect(open!.textContent).toBe(GUIDE_COPY.openButton);
-    open!.click();
-    expect(installGuide).toHaveBeenCalledTimes(1);
-
-    document.body.replaceChildren();
-    const plain = setup([]);
-    expect(plain.root.querySelector('[data-testid="open-install-guide"]')).toBeNull();
+  it('[REQ-APP-01] the header has only the title and the new-course button (no add-to-home-screen button)', () => {
+    const { root } = setup([]);
+    const header = root.querySelector('.list-header')!;
+    expect([...header.querySelectorAll('button')].map((b) => b.textContent)).toEqual([COPY.newCourse]);
   });
 });

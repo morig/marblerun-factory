@@ -24,34 +24,34 @@ test('[REQ-APP-01] in a phone browser the guide opens first, and the child can p
   await expect(page.getByTestId('result-row')).toHaveCount(8);
 });
 
-test('[REQ-APP-01] the list button opens the guide again', async ({ page }) => {
+test('[REQ-APP-01] the guide opens again each time the page opens, and the list has no add button', async ({ page }) => {
   await page.goto('./');
   await skipUnlessCoarse(page);
   await playHere(page).click();
   await expect(guide(page)).toHaveCount(0);
-  await page.getByTestId('open-install-guide').click();
+  await expect(page.getByRole('button', { name: 'ホーム画面に追加' })).toHaveCount(0);
+  await page.reload();
   await expect(guide(page)).toBeVisible();
 });
 
-test('[REQ-APP-02] on Android a prompt from Chrome is used by the install button', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'インストールの確認は Android の Chrome だけ');
+test('[REQ-APP-02] on Android the guide shows the Chrome menu steps, with no add button even when Chrome could install', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Android の Chrome だけ');
   await page.goto('./');
   await skipUnlessCoarse(page);
   await expect(guide(page)).toBeVisible();
-  // Chrome が送る beforeinstallprompt の代わり（本物は実機の MC-21）
-  await page.evaluate(() => {
-    const w = window as unknown as { prompted: number };
-    w.prompted = 0;
+  // Chrome が送る beforeinstallprompt の代わり（本物はタップと 30 秒のあとに届く）
+  const prevented = await page.evaluate(() => {
     const event = new Event('beforeinstallprompt', { cancelable: true });
-    Object.assign(event, {
-      prompt: async () => void (w.prompted += 1),
-      userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }),
-    });
+    Object.assign(event, { prompt: async () => undefined, userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) });
     window.dispatchEvent(event);
+    return event.defaultPrevented;
   });
-  await page.getByTestId('install-button').click();
+  expect(prevented).toBe(false); // Chrome 自身の追加の表示はじゃましない
+  await expect(guide(page)).toContainText('Chrome の右上の ︙ から「ホーム画面に追加」または「アプリをインストール」を押してください');
+  await expect(guide(page).getByRole('button')).toHaveText(['このまま あそぶ']);
+  // メニューから入れ終わったら
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await expect(guide(page)).toContainText('ホーム画面の「まーぶるらん」から開いてください');
-  expect(await page.evaluate(() => (window as unknown as { prompted: number }).prompted)).toBe(1);
 });
 
 test('[REQ-APP-03] on iPhone the guide asks to add first, with the steps and the course note', async ({ page, browserName }) => {

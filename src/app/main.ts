@@ -7,8 +7,8 @@ import { COPY } from './copy';
 import { setDebug } from './debug';
 import { createEditorScreen } from './editorScreen';
 import { keepFullscreen, shouldKeepFullscreen } from './fullscreen';
+import { watchAppInstalled } from './appInstalled';
 import { showInstallGuide } from './installGuide';
-import { captureInstallPrompt } from './installPrompt';
 import { detectLang, setLanguage } from './lang';
 import { createListScreen } from './listScreen';
 import { registerPwa, requestPersistentStorage } from './pwa';
@@ -33,9 +33,9 @@ function mountRotateOverlay(): void {
 async function main(): Promise<void> {
   // 言語は何かを描く前に決める。画面は文字を使うたびに COPY から読む（REQ-LNG-01, DES-23）
   setLanguage(detectLang(navigator.languages, location.search));
-  // Chrome は起動のすぐ後にインストールの確認の準備を送ることがあるので、何かを待つ前に受け取る（DES-22）
+  // 起動のときに 1 回だけ判定する（DES-22）。メニューから入れ終わったことは、案内を開く前から見張る
   const env = detectAppEnv();
-  const install = captureInstallPrompt();
+  const install = watchAppInstalled();
   const root = document.getElementById('app');
   if (!root) throw new Error('#app not found');
 
@@ -43,26 +43,10 @@ async function main(): Promise<void> {
   void requestPersistentStorage();
   await initPhysics();
   const repo = new IdbCourseRepository();
-  const offerGuide = shouldShowGuide(env);
-  let guide: { close(): void } | null = null;
-  /** ホーム画面に追加の案内（REQ-APP-01）。開いている間は、もう一度開かない。 */
-  const openGuide = (): void => {
-    if (guide !== null) return;
-    guide = showInstallGuide(document.body, {
-      env,
-      install,
-      onPlayHere: () => {
-        guide = null;
-        // 「このまま あそぶ」のタップの中で全画面にする（Android のブラウザ。REQ-APP-05）
-        if (shouldKeepFullscreen(env)) keepFullscreen();
-      },
-    });
-  };
   const ctx: AppContext = {
     repo,
     autosaver: new Autosaver(repo, makeThumbnail),
     sound: new SoundPlayer(),
-    ...(offerGuide ? { installGuide: openGuide } : {}),
   };
   setDebug('ctx', ctx);
 
@@ -77,8 +61,17 @@ async function main(): Promise<void> {
     editor: createEditorScreen,
     race: createRaceScreen,
   }).start();
-  // スマホのブラウザで開いたら、開くたびに最初に案内を出す（覚えておかない。REQ-APP-01）
-  if (offerGuide) openGuide();
+  // スマホのブラウザで開いたら、開くたびに最初に案内を出す（覚えておかない。一覧から開き直すボタンはない。REQ-APP-01）
+  if (shouldShowGuide(env)) {
+    showInstallGuide(document.body, {
+      env,
+      install,
+      // 「このまま あそぶ」のタップの中で全画面にする（Android のブラウザ。REQ-APP-05）
+      onPlayHere: () => {
+        if (shouldKeepFullscreen(env)) keepFullscreen();
+      },
+    });
+  }
 }
 
 void main();

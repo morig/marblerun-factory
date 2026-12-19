@@ -3,42 +3,34 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppEnv } from '../../src/app/appEnv';
 import { GUIDE_COPY, GUIDE_COPY_EN, GUIDE_COPY_JA } from '../../src/app/guideCopy';
 import { setLanguage } from '../../src/app/lang';
+import { watchAppInstalled } from '../../src/app/appInstalled';
 import { showInstallGuide } from '../../src/app/installGuide';
-import { captureInstallPrompt } from '../../src/app/installPrompt';
 
 const ANDROID: AppEnv = { platform: 'android', phone: true, installed: false };
 const IOS: AppEnv = { platform: 'ios', phone: true, installed: false };
 const OTHER: AppEnv = { platform: 'other', phone: true, installed: false };
 
-/** Chrome's beforeinstallprompt, answering `outcome`. */
-function promptEvent(outcome: 'accepted' | 'dismissed') {
+/** Chrome's beforeinstallprompt, as Chrome sends it once the person has used the page for a while. */
+function promptEvent() {
   const event = new Event('beforeinstallprompt', { cancelable: true });
-  const prompt = vi.fn(async () => undefined);
-  Object.assign(event, { prompt, userChoice: Promise.resolve({ outcome, platform: 'web' }) });
-  return { event, prompt };
+  Object.assign(event, { prompt: vi.fn(async () => undefined), userChoice: Promise.resolve({ outcome: 'accepted', platform: 'web' }) });
+  return event;
 }
 
 function open(env: AppEnv) {
   const win = new EventTarget();
-  const install = captureInstallPrompt(win as unknown as Window);
+  const install = watchAppInstalled(win as unknown as Window);
   const onPlayHere = vi.fn();
   const parent = document.createElement('div');
   document.body.append(parent);
-  const send = (outcome: 'accepted' | 'dismissed') => {
-    const p = promptEvent(outcome);
-    win.dispatchEvent(p.event);
-    return p.prompt;
-  };
   const show = () => showInstallGuide(parent, { env, install, onPlayHere });
-  return { win, install, onPlayHere, parent, send, show };
+  return { win, install, onPlayHere, parent, show };
 }
 
 const guide = () => document.querySelector<HTMLElement>('[data-testid="install-guide"]');
-const installButton = () => document.querySelector<HTMLButtonElement>('[data-testid="install-button"]');
+const buttonTexts = () => [...document.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.textContent);
 const buttonByText = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === text) ?? null;
-/** Lets the prompt's promises settle. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
   setLanguage('ja');
@@ -57,37 +49,13 @@ describe('showInstallGuide (DES-22)', () => {
     expect(g!.textContent).toContain(GUIDE_COPY.iosTitle);
   });
 
-  it('[REQ-APP-02] on Android one button asks Chrome to install, then says to open it from the home screen', async () => {
-    const { send, show } = open(ANDROID);
-    const prompt = send('accepted');
+  it('[REQ-APP-02] on Android it shows the Chrome menu steps and no add button, even when Chrome could install', () => {
+    const { win, show } = open(ANDROID);
+    win.dispatchEvent(promptEvent()); // before the guide opens
     show();
-    expect(installButton()!.textContent).toBe(GUIDE_COPY.installButton);
-    installButton()!.click();
-    await settle();
-    expect(prompt).toHaveBeenCalledTimes(1);
-    expect(installButton()).toBeNull();
-    expect(guide()!.textContent).toContain(GUIDE_COPY.installed);
-  });
-
-  it('[REQ-APP-02] if the person cancels, the guide stays and shows the menu steps', async () => {
-    const { send, show } = open(ANDROID);
-    send('dismissed');
-    show();
-    installButton()!.click();
-    await settle();
-    expect(guide()).not.toBeNull();
-    expect(installButton()).toBeNull();
+    win.dispatchEvent(promptEvent()); // and while it is open
     expect(guide()!.textContent).toContain(GUIDE_COPY.androidMenu);
-  });
-
-  it('[REQ-APP-02] without a prompt it shows the menu steps, and a prompt that arrives later brings the button', () => {
-    const { send, show } = open(ANDROID);
-    show();
-    expect(installButton()).toBeNull();
-    expect(guide()!.textContent).toContain(GUIDE_COPY.androidMenu);
-    send('accepted');
-    expect(installButton()).not.toBeNull();
-    expect(guide()!.textContent).not.toContain(GUIDE_COPY.androidMenu);
+    expect(buttonTexts()).toEqual([GUIDE_COPY.playHere]); // Chrome lets a page ask only after a tap and 30 seconds
   });
 
   it('[REQ-APP-02] when the app gets installed while the guide is open, it says to open it from the home screen', () => {
@@ -105,7 +73,7 @@ describe('showInstallGuide (DES-22)', () => {
     expect(steps.map((li) => li.textContent)).toEqual(GUIDE_COPY.iosSteps);
     expect(steps[0]!.querySelector('svg')).not.toBeNull();
     expect(document.querySelector('[data-testid="install-note"]')!.textContent).toBe(GUIDE_COPY.iosNote);
-    expect(installButton()).toBeNull();
+    expect(buttonTexts()).toEqual([GUIDE_COPY.iosPlayHere]);
   });
 
   it('[REQ-APP-01] another phone gets the browser menu step', () => {
@@ -126,21 +94,19 @@ describe('showInstallGuide (DES-22)', () => {
     expect(onPlayHere).toHaveBeenCalledTimes(1);
   });
 
-  it('[REQ-APP-01] close removes the guide and stops listening to the prompt', () => {
-    const { send, show } = open(ANDROID);
+  it('[REQ-APP-01] close removes the guide and stops listening for the install', () => {
+    const { win, show } = open(ANDROID);
     const handle = show();
     handle.close();
     expect(guide()).toBeNull();
-    expect(() => send('accepted')).not.toThrow();
-    expect(installButton()).toBeNull();
+    expect(() => win.dispatchEvent(new Event('appinstalled'))).not.toThrow();
+    expect(guide()).toBeNull();
   });
 
   it('[REQ-APP-04] the guide speaks to parents in ordinary Japanese, word for word', () => {
     expect(GUIDE_COPY_JA).toEqual({
-      openButton: 'ホーム画面に追加',
       forParents: 'おうちの方へ',
       title: 'ホーム画面に追加すると、全画面で遊べます',
-      installButton: 'ホーム画面に追加',
       installed: '追加しました。ホーム画面の「まーぶるらん」から開いてください',
       androidMenu: 'Chrome の右上の ︙ から「ホーム画面に追加」または「アプリをインストール」を押してください',
       iosSteps: [
@@ -159,10 +125,8 @@ describe('showInstallGuide (DES-22)', () => {
 
   it('[REQ-LNG-03] the English guide, word for word', () => {
     expect(GUIDE_COPY_EN).toEqual({
-      openButton: 'Add to Home Screen',
       forParents: 'For parents',
       title: 'Add to your home screen to play full screen',
-      installButton: 'Add to Home Screen',
       installed: 'Added! Open "Marble Run" from your home screen',
       androidMenu: 'In Chrome, tap ⋮ at the top right, then "Add to Home screen" or "Install app"',
       iosTitle: 'Add this to your Home Screen before you play',

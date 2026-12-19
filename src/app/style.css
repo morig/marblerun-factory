@@ -170,12 +170,6 @@ body {
   cursor: pointer;
 }
 
-.list-install {
-  margin-left: auto; /* 「あたらしく つくる」は右端のまま、そのすぐ左に置く */
-  font-size: 15px;
-  font-weight: 600;
-}
-
 /* ホーム画面に追加の案内（おうちの方向け。DES-22）。「スマホを よこむきに してね」（z-index 1000）より下 */
 
 .install-guide-backdrop {
@@ -246,7 +240,6 @@ body {
   stroke-linejoin: round;
 }
 
-.install-guide-install,
 .install-guide-play {
   flex: none;
   align-self: center;

@@ -1,14 +1,12 @@
 /**
  * ホーム画面に追加の案内の文字（REQ-APP-04, DES-22）。おうちの方向けなので、ふつうの日本語（漢字を含む）で書く。
  * 端末のメニューの名前（「ホーム画面に追加」など）と同じ言葉を使うため。REQ-ENV-01（ひらがなだけ）の例外で、
- * 案内と一覧の「ホーム画面に追加」ボタン（どちらもブラウザで開いたときだけ出る）にしか使わない。子ども向けの文字は COPY に置く。
+ * ブラウザで開いたときだけ出る案内にしか使わない。子ども向けの文字は COPY に置く。
  * 英語の案内（REQ-LNG-03）は GUIDE_COPY_EN。ボタンやメニューの名前は、英語の iPhone・Android の画面の言葉に合わせる。
  */
 export interface GuideCopy {
-  openButton: string;
   forParents: string;
   title: string;
-  installButton: string;
   installed: string;
   androidMenu: string;
   iosTitle: string;
@@ -20,10 +18,8 @@ export interface GuideCopy {
 }
 
 export const GUIDE_COPY_JA: GuideCopy = {
-  openButton: 'ホーム画面に追加',
   forParents: 'おうちの方へ',
   title: 'ホーム画面に追加すると、全画面で遊べます',
-  installButton: 'ホーム画面に追加',
   installed: '追加しました。ホーム画面の「まーぶるらん」から開いてください',
   androidMenu: 'Chrome の右上の ︙ から「ホーム画面に追加」または「アプリをインストール」を押してください',
   iosTitle: '遊ぶ前に、ホーム画面に追加してください',
@@ -41,10 +37,8 @@ export const GUIDE_COPY_JA: GuideCopy = {
 };
 
 export const GUIDE_COPY_EN: GuideCopy = {
-  openButton: 'Add to Home Screen',
   forParents: 'For parents',
   title: 'Add to your home screen to play full screen',
-  installButton: 'Add to Home Screen',
   installed: 'Added! Open "Marble Run" from your home screen',
   androidMenu: 'In Chrome, tap ⋮ at the top right, then "Add to Home screen" or "Install app"',
   iosTitle: 'Add this to your Home Screen before you play',
