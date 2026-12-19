@@ -15,7 +15,7 @@ export interface VideoOverlay {
  * 動画の 1 フレームを描く（DES-21, REQ-RAC-13）。レースの canvas を size に縮小して写し、上辺にゴールした順の色の丸を並べ、
  * 形（縦横比）が動画と 5% を超えて違う横長の canvas（Android のブラウザで全画面を抜けた・入ったときなど）は、伸ばさずに
  * 動画の中に収め、余白を黒く塗る。
- * 結果が出ていれば暗い幕と結果（「けっか」と、entries の順の行）を重ねる。長さはすべて size.height に対する割合（VIDEO_LAYOUT）。
+ * 結果が出ていれば暗い幕と結果（「けっか」と、entries の順の行）を重ねる。長さはすべて動画の単位（layoutUnit）に対する割合（VIDEO_LAYOUT）。
  * カウントダウンの数字はレースの canvas に描かれているので、ここでは描かない。
  */
 export function drawVideoFrame(
@@ -35,22 +35,30 @@ export function drawVideoFrame(
     ctx.fillRect(0, 0, size.width, size.height);
     ctx.drawImage(source, (size.width - w) / 2, (size.height - h) / 2, w, h);
   }
-  drawFinishedDots(ctx, overlay.finished, size.height);
+  drawFinishedDots(ctx, overlay.finished, layoutUnit(size));
   if (overlay.result !== null) drawResult(ctx, overlay.result, size);
 }
 
-/** 上辺の左から、ゴールした順に色の丸を並べる。 */
-function drawFinishedDots(ctx: CanvasRenderingContext2D, colors: string[], height: number): void {
+/**
+ * 絵の長さの基準（DES-21）。横長の動画は高さ。縦長の動画は高さを基準にすると丸の列と結果の板が幅からはみ出すので、
+ * 幅の unitWidthRatio 倍で頭打ちにする（横長では min が高さになり、今までの値と変わらない）。
+ */
+function layoutUnit(size: { width: number; height: number }): number {
+  return Math.min(size.height, VIDEO_LAYOUT.unitWidthRatio * size.width);
+}
+
+/** 上辺の左から、ゴールした順に色の丸を並べる。unit は layoutUnit。 */
+function drawFinishedDots(ctx: CanvasRenderingContext2D, colors: string[], unit: number): void {
   if (colors.length === 0) return;
   const { radius, gap, margin, edgeRatio } = VIDEO_LAYOUT.dots;
-  const r = radius * height;
-  const y = margin * height + r;
+  const r = radius * unit;
+  const y = margin * unit + r;
   ctx.save();
   ctx.strokeStyle = COLORS.marbleEdge;
   ctx.lineWidth = 2 * r * edgeRatio;
   colors.forEach((color, i) => {
     ctx.beginPath();
-    ctx.arc(margin * height + r + i * (2 * r + gap * height), y, r, 0, TAU);
+    ctx.arc(margin * unit + r + i * (2 * r + gap * unit), y, r, 0, TAU);
     ctx.fillStyle = color;
     ctx.fill();
     ctx.stroke();
@@ -61,8 +69,9 @@ function drawFinishedDots(ctx: CanvasRenderingContext2D, colors: string[], heigh
 /** 暗い幕、白い板、「けっか」、結果の行（縦に perColumn 行ずつ、左の列から）。結果画面（src/app/resultOverlay.ts）と同じ見た目。 */
 function drawResult(ctx: CanvasRenderingContext2D, entries: RaceResultEntry[], size: { width: number; height: number }): void {
   const { width, height } = size;
+  const unit = layoutUnit(size);
   const { panel, rows } = VIDEO_LAYOUT;
-  const px = (ratio: number): number => ratio * height;
+  const px = (ratio: number): number => ratio * unit;
 
   const rowWidth = 2 * px(rows.padX) + px(rows.rankWidth) + px(rows.dotGap) + 2 * px(rows.dotRadius);
   const columns = Math.max(1, Math.ceil(entries.length / rows.perColumn));
@@ -94,15 +103,15 @@ function drawResult(ctx: CanvasRenderingContext2D, entries: RaceResultEntry[], s
   entries.forEach((entry, i) => {
     const x = listX + Math.floor(i / rows.perColumn) * (rowWidth + px(rows.columnGap));
     const y = listY + (i % rows.perColumn) * (px(rows.height) + px(rows.gap));
-    drawRow(ctx, entry, x, y, rowWidth, height);
+    drawRow(ctx, entry, x, y, rowWidth, unit);
   });
   ctx.restore();
 }
 
 /** 結果の 1 行: 背景、ゴールした順位の数字（順位なし・失格は数字なし）、マーブルの色の丸。順位なし・失格は灰色の行で、丸は薄い。 */
-function drawRow(ctx: CanvasRenderingContext2D, entry: RaceResultEntry, x: number, y: number, width: number, height: number): void {
+function drawRow(ctx: CanvasRenderingContext2D, entry: RaceResultEntry, x: number, y: number, width: number, unit: number): void {
   const { rows, fadedAlpha } = VIDEO_LAYOUT;
-  const px = (ratio: number): number => ratio * height;
+  const px = (ratio: number): number => ratio * unit;
   const finished = entry.status === 'finished' && entry.rank !== null;
   const centerY = y + px(rows.height) / 2;
 

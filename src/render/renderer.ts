@@ -288,11 +288,11 @@ export class Renderer {
     });
   }
 
-  /** カウントダウンの数字（REQ-RAC-12）。画面の中央に、白い太字に濃い縁取り。大きさは表示の高さ × sizeRatio × scale、透明度は alpha。 */
+  /** カウントダウンの数字（REQ-RAC-12）。画面の中央に、白い太字に濃い縁取り。大きさは表示の短い辺 × sizeRatio × scale（縦向きでも幅からはみ出さない）、透明度は alpha。 */
   private drawCountdown(countdown: Scene['countdown']): void {
     if (!countdown) return;
     const { ctx, vp } = this;
-    const px = vp.height * COUNTDOWN.sizeRatio * countdown.scale;
+    const px = Math.min(vp.width, vp.height) * COUNTDOWN.sizeRatio * countdown.scale;
     const text = String(countdown.digit);
     ctx.save();
     ctx.globalAlpha = countdown.alpha;

@@ -15,10 +15,10 @@ const vp = { width: 1600, height: 900 };
 const view = { cx: 80, cy: 10, zoom: 1 };
 const world = (parts: Parameters<typeof course>[0] = []) => course(parts, { width: 160, height: 180, start: null, goal: null });
 
-function draw(scene: Partial<Scene>, dpr = 1): CanvasCall[] {
+function draw(scene: Partial<Scene>, dpr = 1, size = vp): CanvasCall[] {
   const { calls } = useRecordingCanvas({ snapshot: ['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'font', 'textAlign', 'textBaseline'] });
   const renderer = new Renderer(document.createElement('canvas'));
-  renderer.resize(vp, dpr);
+  renderer.resize(size, dpr);
   calls.length = 0; // forget the set-up
   renderer.draw({ course: world(), ...scene }, view);
   return calls;
@@ -58,6 +58,14 @@ describe('the countdown digit (DES-15)', () => {
       expect(stroke.props?.globalAlpha).toBe(0.4);
       expect(calls.indexOf(stroke)).toBeLessThan(calls.indexOf(fill)); // the outline goes under the white
     }
+  });
+
+  it('[REQ-RAC-12] the countdown digit is sized by the short side, so it fits a portrait screen', () => {
+    const portrait = { width: 390, height: 844 };
+    const [fill] = named(draw({ countdown: { digit: 3, scale: 1.25, alpha: 1 } }, 1, portrait), 'fillText');
+    const px = Math.min(portrait.width, portrait.height) * COUNTDOWN.sizeRatio * 1.25;
+    expect(fill.props?.font).toMatch(new RegExp(`^bold ${px}px `));
+    expect(fill.args).toEqual(['3', 195, 422]); // still in the middle
   });
 
   it('[REQ-RAC-12] the digit follows countdownFrame: bigger as the scale grows, fading as alpha falls', () => {

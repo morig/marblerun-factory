@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HANDLE_EDGE_PX } from '../../src/config';
 import { handlePositions } from '../../src/render/handles';
 import {
   baseScale,
@@ -153,6 +154,56 @@ describe('handlePositions', () => {
     expect(gap(turned)).toBeCloseTo(gap(straight));
   });
 
+  describe('near the edge of the canvas', () => {
+    // iPhone 14 Pro, portrait: 9u wide at zoom 1, so x 75.5..84.5 is on screen.
+    const tall = { width: 390, height: 600 };
+    const seen = { cx: 80, cy: 10, zoom: 1 };
+    const inside = (p: { x: number; y: number }): void => {
+      expect(p.x).toBeGreaterThanOrEqual(HANDLE_EDGE_PX);
+      expect(p.x).toBeLessThanOrEqual(tall.width - HANDLE_EDGE_PX);
+      expect(p.y).toBeGreaterThanOrEqual(HANDLE_EDGE_PX);
+      expect(p.y).toBeLessThanOrEqual(tall.height - HANDLE_EDGE_PX);
+    };
+
+    it('[REQ-EDT-03] keeps 🗑 and ↻ inside the canvas when the part is at the edge', () => {
+      const parts = [
+        fixed('rect', 84, 10, 2, 1.4), // at the right edge: 🗑 would be 75px past it
+        fixed('rect', 76, 10, 2, 1.4), // at the left edge
+        fixed('rect', 80, 4.2, 2, 1.4), // at the top: ↻ and 🗑 would be above the screen
+        fixed('rect', 84, 4.2, 2, 1.4, 0.7), // in the top-right corner, turned
+        fixed('circle', 85, 3, 0.6, 0.6), // small, partly off screen
+      ];
+      for (const part of parts) {
+        const h = handlePositions(part, seen, tall);
+        inside(h.rotate);
+        inside(h.trash);
+      }
+    });
+
+    it('[REQ-EDT-03] the four corners are not pulled in: they keep the frame, even off screen', () => {
+      const part = fixed('rect', 84, 10, 2, 1.4);
+      const h = handlePositions(part, seen, tall);
+      const c = worldToScreen(part, seen, tall);
+      const s = baseScale(tall);
+      expect(h.ne.x).toBeCloseTo(c.x + 1 * s + 4);
+      expect(h.ne.y).toBeCloseTo(c.y - 0.7 * s - 4);
+      expect(h.sw.x).toBeCloseTo(c.x - 1 * s - 4);
+      expect(h.se.y).toBeCloseTo(c.y + 0.7 * s + 4);
+      expect(h.ne.x).toBeGreaterThan(tall.width - HANDLE_EDGE_PX); // the frame itself does run off the right edge
+    });
+
+    it('[REQ-EDT-03] a part with room around it keeps ↻ and 🗑 exactly where the frame puts them', () => {
+      const part = fixed('rect', 80, 10, 2, 1.4);
+      const h = handlePositions(part, seen, tall);
+      const c = worldToScreen(part, seen, tall);
+      const s = baseScale(tall);
+      expect(h.rotate.x).toBeCloseTo(c.x);
+      expect(h.rotate.y).toBeCloseTo(c.y - 0.7 * s - 4 - 36);
+      expect(h.trash.x).toBeCloseTo(c.x + 1 * s + 4 + 28);
+      expect(h.trash.y).toBeCloseTo(c.y - 0.7 * s - 4 - 28);
+    });
+  });
+
   describe('the minimum selection frame', () => {
     const phone = { width: 558, height: 360 };
     const open = { cx: 80, cy: 10, zoom: 0.415 }; // 16.6px per u
@@ -177,7 +228,7 @@ describe('handlePositions', () => {
     });
 
     it('[AG-01] a part larger than the minimum on both axes has exactly the positions it had before the minimum existed', () => {
-      const big = fixed('rect', 80, 10, 4, 2, 0.3);
+      const big = fixed('rect', 4.5, 10, 4, 2, 0.3); // in the middle of the screen: no handle needs to be pulled in
       const h = handlePositions(big, v, vp);
       const c = worldToScreen(big, v, vp);
       const s = baseScale(vp);

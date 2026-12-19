@@ -169,6 +169,33 @@ describe('drawVideoFrame (DES-21)', () => {
     expect(order.indexOf('arc')).toBeLessThan(order.indexOf('fillRect')); // the first arc is the top dot
   });
 
+  it('[REQ-RAC-13] on a tall video the finished dots and the result panel stay inside the width', () => {
+    // portrait: the race canvas and the video are both tall (iPhone, about 9:19.5)
+    const tallSize = { width: 324, height: 720 };
+    const tallSource = { name: 'tall race canvas', width: 360, height: 800 } as unknown as HTMLCanvasElement;
+    const { ctx, calls } = recordingContext();
+    drawVideoFrame(ctx, tallSource, tallSize, { finished: entries.map((e) => e.color), result: entries });
+    const dots = named(calls, 'arc').map((c) => ({ x: c.args[0] as number, r: c.args[2] as number }));
+    expect(dots).toHaveLength(16); // 8 along the top, 8 in the result rows
+    for (const dot of dots) {
+      expect(dot.x - dot.r).toBeGreaterThanOrEqual(0);
+      expect(dot.x + dot.r).toBeLessThanOrEqual(tallSize.width);
+    }
+    const [px, py, pw, ph] = named(calls, 'roundRect')[0].args as number[];
+    expect(px).toBeGreaterThanOrEqual(0);
+    expect(px + pw).toBeLessThanOrEqual(tallSize.width);
+    expect(px + pw / 2).toBeCloseTo(tallSize.width / 2, 6);
+    expect(py + ph / 2).toBeCloseTo(tallSize.height / 2, 6);
+    // the whole thing is smaller than the landscape one, drawn by the width
+    expect(dots[0].r).toBeLessThan(tallSize.height * VIDEO_LAYOUT.dots.radius);
+  });
+
+  it('[REQ-RAC-13] on a wide video the sizes still follow the height', () => {
+    const { ctx, calls } = recordingContext();
+    drawVideoFrame(ctx, source, { width: 1600, height: 720 }, { finished: ['#43a047'], result: null });
+    expect(named(calls, 'arc')[0].args[2]).toBeCloseTo(720 * VIDEO_LAYOUT.dots.radius, 9);
+  });
+
   it('[REQ-RAC-13] a race canvas of another landscape shape is fitted inside the video with bars, not stretched', () => {
     // Android's browser left full screen mid-race: the canvas is now wider than the video
     const wide = { width: 900, height: 330 } as unknown as HTMLCanvasElement;
