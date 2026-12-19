@@ -65,8 +65,41 @@ describe('IdbCourseRepository', () => {
     await r.remove('a');
     expect(await r.list()).toEqual([]);
     expect(await r.get('a')).toBeNull();
-    expect(await get('thumb:a', rawStore(name))).toBeUndefined();
+    expect(await get('thumb-tall:a', rawStore(name))).toBeUndefined();
     expect(await r.nextSeq()).toBe(1);
+  });
+
+  it('[REQ-CRS-04] a thumbnail saved before revision 7 (wide, under thumb:) is not listed, and goes away when a new one is saved', async () => {
+    const name = dbName();
+    const r = new IdbCourseRepository(name);
+    const c = createCourse(1, { id: 'a', now: 1 });
+    await r.put(c);
+    await set('thumb:a', 'data:wide', rawStore(name));
+    expect(await r.list()).toEqual([{ id: 'a', seq: 1, updatedAt: 1, thumbnail: null }]);
+    await r.put(c, 'data:tall');
+    expect(await r.list()).toEqual([{ id: 'a', seq: 1, updatedAt: 1, thumbnail: 'data:tall' }]);
+    expect(await get('thumb:a', rawStore(name))).toBeUndefined();
+  });
+
+  it('[REQ-CRS-04] putThumbnail saves only the thumbnail, and clears the wide one from before revision 7', async () => {
+    const name = dbName();
+    const r = new IdbCourseRepository(name);
+    const c = createCourse(1, { id: 'a', now: 1 });
+    await r.put(c);
+    await set('thumb:a', 'data:wide', rawStore(name));
+    await set('course:a', { ...c, updatedAt: 5 }, rawStore(name)); // saved meanwhile, e.g. by the editor
+    await r.putThumbnail('a', 'data:tall');
+    expect(await r.list()).toEqual([{ id: 'a', seq: 1, updatedAt: 5, thumbnail: 'data:tall' }]); // the course is not written back
+    expect(await get('thumb:a', rawStore(name))).toBeUndefined();
+  });
+
+  it('[REQ-CRS-04] remove also deletes a thumbnail from before revision 7', async () => {
+    const name = dbName();
+    const r = new IdbCourseRepository(name);
+    await r.put(createCourse(1, { id: 'a' }));
+    await set('thumb:a', 'data:wide', rawStore(name));
+    await r.remove('a');
+    expect(await get('thumb:a', rawStore(name))).toBeUndefined();
   });
 
   it('[REQ-CRS-04] saving without a thumbnail keeps the old one; saving with one replaces it', async () => {
@@ -115,7 +148,7 @@ describe('IdbCourseRepository', () => {
     const bad = { ...createCourse(1, { id: 'z' }), height: 0 };
     await expect(r.put(bad, 'data:bad')).rejects.toBeInstanceOf(CourseParseError);
     expect(await get('course:z', rawStore(name))).toBeUndefined();
-    expect(await get('thumb:z', rawStore(name))).toBeUndefined();
+    expect(await get('thumb-tall:z', rawStore(name))).toBeUndefined();
     expect(await r.list()).toEqual([]);
     expect(await r.nextSeq()).toBe(1);
   });

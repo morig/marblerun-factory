@@ -19,6 +19,7 @@ function fakeRepo(opts: { putImpl?: (course: Course) => Promise<void> } = {}): C
       await opts.putImpl?.(course);
     },
     remove: async () => {},
+    putThumbnail: async () => undefined,
     nextSeq: async () => 1,
   };
 }

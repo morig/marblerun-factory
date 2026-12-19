@@ -5,11 +5,13 @@ import { GUIDE_COPY } from './guideCopy';
 import type { AppContext, Router, Screen } from './router';
 import { makeThumbnail } from './thumbnail';
 
-/** コース一覧（DES-12）。番号と横長サムネイルのカードを並べる。カードを押すと開き、✕ は確認のあとで消す。 */
+/** コース一覧（DES-12）。番号と縦長サムネイルのカードを並べる。カードを押すと開き、✕ は確認のあとで消す。 */
 export function createListScreen(ctx: AppContext, router: Router): Screen {
   let el: HTMLElement | null = null;
   let grid: HTMLElement | null = null;
   let newButton: HTMLButtonElement | null = null;
+  /** コースの id → そのカードのサムネイルの枠。サムネイルを後から入れるため。 */
+  let thumbSlots = new Map<string, HTMLElement>();
 
   function button(className: string, label?: string): HTMLButtonElement {
     const b = document.createElement('button');
@@ -29,7 +31,37 @@ export function createListScreen(ctx: AppContext, router: Router): Screen {
       console.warn('course list failed', e);
     }
     if (grid === null) return; // 読み込み中に画面を離れた
+    thumbSlots = new Map();
     grid.replaceChildren(...items.map((item) => card(item)));
+    await remakeMissingThumbnails(items);
+  }
+
+  /**
+   * サムネイルのないコース（作れなかった・改訂7より前の横長しかない）は、ここで作って保存し、カードに入れる（DES-12, DES-17）。
+   * サムネイルだけを書く（putThumbnail）ので、開いたばかりのコースを古い版で上書きしない。
+   */
+  async function remakeMissingThumbnails(items: CourseListItem[]): Promise<void> {
+    for (const item of items) {
+      if (item.thumbnail !== null) continue;
+      try {
+        const course = await ctx.repo.get(item.id);
+        const thumbnail = course === null ? undefined : makeThumbnail(course);
+        if (thumbnail === undefined) continue;
+        await ctx.repo.putThumbnail(item.id, thumbnail);
+        if (grid === null) return; // 画面を離れた
+        thumbSlots.get(item.id)?.replaceChildren(thumbImage(thumbnail));
+      } catch (e) {
+        console.warn('thumbnail remake failed', e);
+      }
+    }
+  }
+
+  function thumbImage(src: string): HTMLImageElement {
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '';
+    img.draggable = false;
+    return img;
   }
 
   function card(item: CourseListItem): HTMLElement {
@@ -40,13 +72,8 @@ export function createListScreen(ctx: AppContext, router: Router): Screen {
     const open = button('course-open');
     const thumb = document.createElement('span');
     thumb.className = 'course-thumb';
-    if (item.thumbnail !== null) {
-      const img = document.createElement('img');
-      img.src = item.thumbnail;
-      img.alt = '';
-      img.draggable = false;
-      thumb.append(img);
-    }
+    if (item.thumbnail !== null) thumb.append(thumbImage(item.thumbnail));
+    thumbSlots.set(item.id, thumb);
     const number = document.createElement('span');
     number.className = 'course-number';
     number.textContent = String(item.seq);

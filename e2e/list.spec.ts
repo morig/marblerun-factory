@@ -23,6 +23,59 @@ test('[REQ-CRS-04] a new course opens and then appears in the list with its numb
   await expect(page.getByTestId('course-card')).toContainText('1');
 });
 
+test('[REQ-CRS-04] the list thumbnail is tall, like the portrait screen', async ({ page }) => {
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await page.getByRole('button', { name: 'もどる' }).click();
+  const img = page.getByTestId('course-card').locator('img');
+  await expect(img).toBeVisible();
+  const box = (await img.boundingBox())!;
+  expect(box.height).toBeGreaterThan(box.width * 1.5); // shown 9:16
+  const natural = await img.evaluate((el: HTMLImageElement) => ({ w: el.naturalWidth, h: el.naturalHeight }));
+  expect(natural.h).toBeGreaterThan(natural.w * 1.5); // and drawn tall, not a wide picture cropped
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test('[REQ-CRS-04] a course saved before revision 7 with a wide thumbnail gets a tall one in the list', async ({ page }) => {
+  await page.getByRole('button', { name: 'あたらしく つくる' }).click();
+  await page.getByRole('button', { name: 'もどる' }).click();
+  await expect(page.getByTestId('course-card').locator('img')).toBeVisible();
+  // Put it back as it was stored before revision 7: a 320 x 180 picture under thumb:<id>, none under the new key.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('marblerun');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('kv', 'readwrite');
+          const kv = tx.objectStore('kv');
+          const keys = kv.getAllKeys();
+          keys.onsuccess = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 320;
+            canvas.height = 180;
+            for (const key of keys.result as string[]) {
+              if (!key.startsWith('thumb-tall:')) continue;
+              kv.delete(key);
+              kv.put(canvas.toDataURL('image/jpeg'), `thumb:${key.slice('thumb-tall:'.length)}`);
+            }
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  const img = page.getByTestId('course-card').locator('img');
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight > el.naturalWidth)).toBe(true);
+  await page.reload(); // and it was saved: still tall, straight from storage
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalHeight > el.naturalWidth)).toBe(true);
+});
+
 test('[REQ-CRS-04] deleting a course asks for confirmation first', async ({ page }) => {
   await page.getByRole('button', { name: 'あたらしく つくる' }).click();
   await page.getByRole('button', { name: 'もどる' }).click();

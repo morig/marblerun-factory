@@ -129,7 +129,7 @@ body {
 .course-thumb {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 9 / 16; /* THUMB_W × THUMB_H と同じ形（縦長。改訂7） */
   background: #e8dcc0; /* サムネイルがまだないときの無地 */
 }
 

@@ -1,4 +1,4 @@
-import { createStore, delMany, entries, get, set, setMany, type UseStore } from 'idb-keyval';
+import { createStore, del, delMany, entries, get, set, setMany, type UseStore } from 'idb-keyval';
 import { CourseParseError, parseCourse } from '../model/course';
 import type { Course } from '../model/types';
 
@@ -18,17 +18,22 @@ export interface CourseRepository {
   get(id: string): Promise<Course | null>;
   /** thumbnail を省くと、保存済みのサムネイルはそのまま残る。parseCourse に通らないコースは CourseParseError で reject し、何も書かない。 */
   put(course: Course, thumbnail?: string): Promise<void>;
+  /** サムネイルだけを書く（コース本体は書かない。一覧での作り直しが、編集中のコースを古い版で上書きしないように）。 */
+  putThumbnail(id: string, thumbnail: string): Promise<void>;
   remove(id: string): Promise<void>;
   /** 次の新しいコースの番号。有効なコースの seq の最大値 + 1、1つもなければ 1。 */
   nextSeq(): Promise<number>;
 }
 
 const COURSE_PREFIX = 'course:';
-const THUMB_PREFIX = 'thumb:';
+/** 改訂7で縦長にしたとき、前の横長のサムネイル（`thumb:`）と区別するためにキーを変えた。`thumb:` は読まず、書き直すとき・消すときに消す。 */
+const THUMB_PREFIX = 'thumb-tall:';
+const WIDE_THUMB_PREFIX = 'thumb:';
 const STORE_NAME = 'kv';
 
 const courseKey = (id: string): string => `${COURSE_PREFIX}${id}`;
 const thumbKey = (id: string): string => `${THUMB_PREFIX}${id}`;
+const wideThumbKey = (id: string): string => `${WIDE_THUMB_PREFIX}${id}`;
 
 /** 壊れた・古い形式のデータは null（一覧から外れるだけで、アプリは止まらない。REQ-TEC-08）。 */
 function tryParse(data: unknown): Course | null {
@@ -40,7 +45,7 @@ function tryParse(data: unknown): Course | null {
   }
 }
 
-/** IndexedDB（idb-keyval）に保存する。キーは `course:<id>` と `thumb:<id>`。 */
+/** IndexedDB（idb-keyval）に保存する。キーは `course:<id>` と `thumb-tall:<id>`。 */
 export class IdbCourseRepository implements CourseRepository {
   private readonly store: UseStore;
 
@@ -83,11 +88,17 @@ export class IdbCourseRepository implements CourseRepository {
       await set(courseKey(course.id), course, this.store);
     } else {
       await setMany([[courseKey(course.id), course], [thumbKey(course.id), thumbnail]], this.store);
+      await del(wideThumbKey(course.id), this.store);
     }
   }
 
+  async putThumbnail(id: string, thumbnail: string): Promise<void> {
+    await set(thumbKey(id), thumbnail, this.store);
+    await del(wideThumbKey(id), this.store);
+  }
+
   async remove(id: string): Promise<void> {
-    await delMany([courseKey(id), thumbKey(id)], this.store);
+    await delMany([courseKey(id), thumbKey(id), wideThumbKey(id)], this.store);
   }
 
   async nextSeq(): Promise<number> {
